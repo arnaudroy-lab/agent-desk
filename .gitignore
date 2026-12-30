@@ -1,0 +1,13 @@
+node_modules/
+spike/events.jsonl
+.superpowers/
+.DS_Store
+# Produits de compilation (le programme de l'écran 4 pouces y contient des polices Apple, à ne pas diffuser)
+mac/build/
+firmware/build/
+# Exemples Waveshare, à télécharger chez le fabricant
+firmware/vendor/
+# Images sources des personnages : seules celles de public/heroes servent
+/*.png
+/*.zip
+spike/test-folder/

@@ -1,0 +1,630 @@
+import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES } from './sprite.js';
+import { DEFAULT_LEVELS, checkLevels, threshold } from './levels.js';
+import { cells, pageCount, needsYou, waitingPages } from './grid.js';
+import { visible } from './text.js';
+
+const tilesBox = document.getElementById('tiles');
+const pagesBox = document.getElementById('pages');
+const panel = document.getElementById('panel');
+const banner = document.getElementById('banner');
+const empty = document.getElementById('empty');
+const holdSelect = document.getElementById('hold');
+const viewButtons = { all: document.getElementById('view-all'), need: document.getElementById('view-need') };
+const tiles = new Map(); // id de session → éléments de la tuile
+const requestNodes = new Map(); // id de demande → formulaire, gardé pour ne pas perdre la saisie
+let agents = [];
+let view = 'all';
+let page = 0;
+let selected = null;
+let levels = DEFAULT_LEVELS;
+let frame = 0;
+// Un clic sur « Autoriser » juste après un changement de contenu viserait peut-être une autre commande.
+let armedAt = 0;
+const ARM_DELAY_MS = 500;
+const arm = () => (armedAt = Date.now() + ARM_DELAY_MS);
+
+// Le lien porte un code à usage unique ; on l'ôte de l'adresse puis on l'échange contre le jeton.
+const code = new URLSearchParams(location.hash.slice(1)).get('code');
+if (code) history.replaceState(null, '', location.pathname);
+addEventListener('hashchange', () => location.reload());
+
+// En mémoire seulement : le stockage du navigateur est écrit sur disque, où un agent pourrait le lire.
+let token = '';
+
+// Tout texte venant d'un agent passe par textContent : jamais interprété comme du HTML.
+function el(tag, parent, text = '', className = '') {
+  const node = document.createElement(tag);
+  node.textContent = visible(text);
+  if (className) node.className = className;
+  parent?.append(node);
+  return node;
+}
+
+async function post(path, body) {
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-desk-token': token },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401) banner.hidden = false;
+    return res.ok ? await res.json() : { ok: false };
+  } catch {
+    banner.hidden = false;
+    return { ok: false };
+  }
+}
+
+function button(parent, label, className, action) {
+  const node = el('button', parent, label, className);
+  node.onclick = action;
+  return node;
+}
+
+function requestView(request) {
+  const box = el('section', null, '', 'request');
+  const controls = [];
+  const error = el('p', null, '', 'error');
+
+  async function decide(decision) {
+    controls.forEach((c) => (c.disabled = true));
+    const { ok } = await post('/api/decide', { id: request.id, decision });
+    if (ok) return;
+    controls.forEach((c) => (c.disabled = false));
+    error.textContent = 'Décision non prise en compte : la demande a peut-être déjà été traitée.';
+  }
+
+  const passButton = () => controls.push(button(box, 'Répondre dans Claude', '', () => decide({ type: 'pass' })));
+
+  // Fin de tour retenue : la réponse se tape dans le champ du bas, ici on peut seulement le libérer.
+  if (request.kind === 'reply') {
+    const until = new Date(request.expiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    el('strong', box, `Il a fini et attend ta réponse jusqu’à ${until}.`);
+    controls.push(button(box, 'Arrêter maintenant', '', () => decide({ type: 'pass' })));
+    box.append(error);
+    return box;
+  }
+
+  if (request.kind === 'permission') {
+    el('strong', box, `Autoriser ${request.toolName} ?`);
+    if (request.helper) el('p', box, `Demandé par le sous-agent ${request.helper}`, 'muted');
+    const main = request.toolInput.command ?? request.toolInput.file_path;
+    if (main) el('pre', box, String(main));
+    // L'entrée complète reste visible : rien n'est autorisé sans pouvoir être lu.
+    el('pre', box, JSON.stringify(request.toolInput, null, 2));
+    controls.push(button(box, 'Autoriser', 'allow', () => {
+      if (Date.now() >= armedAt) decide({ type: 'allow' });
+    }));
+    controls.push(button(box, 'Refuser', 'deny', () => decide({ type: 'deny' })));
+  } else {
+    const readers = request.toolInput.questions.map((q, index) => {
+      const fieldset = el('fieldset', box);
+      el('legend', fieldset, q.question);
+      const inputs = q.options.map((option) => {
+        const label = el('label', fieldset);
+        const input = document.createElement('input');
+        input.type = q.multiSelect ? 'checkbox' : 'radio';
+        input.name = `q-${request.id}-${index}`;
+        input.value = option.label;
+        label.append(input, ` ${option.label}`);
+        if (option.description) el('small', label, option.description);
+        return input;
+      });
+      const free = el('input', fieldset);
+      free.type = 'text';
+      free.placeholder = 'Autre réponse';
+      return () => {
+        const picked = inputs.filter((i) => i.checked).map((i) => i.value);
+        const other = free.value.trim();
+        // Choix unique : le texte libre remplace l'option cochée.
+        const values = q.multiSelect ? [...picked, ...(other ? [other] : [])] : [other || picked[0]].filter(Boolean);
+        return [q.question, values.join(', ')];
+      };
+    });
+    controls.push(button(box, 'Envoyer', 'allow', () => {
+      const entries = readers.map((read) => read());
+      if (entries.some(([, value]) => !value)) return void (error.textContent = 'Réponds à chaque question.');
+      decide({ type: 'answer', answers: Object.fromEntries(entries) });
+    }));
+  }
+  passButton();
+  box.append(error);
+  return box;
+}
+
+const stageOf = (agent) => agent.pet?.stage ?? 'curious';
+const spriteOptions = (agent) => ({ stage: stageOf(agent), mood: agent.mood });
+const levelLabel = (agent) => `Niv. ${agent.pet?.level ?? 1}`;
+const gradeLabel = (agent) => `${levels.stages[STAGES.indexOf(stageOf(agent))]?.name} ${'★'.repeat(STARS[stageOf(agent)])}`;
+const thousands = (n) => `${(n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k`;
+const activityLabel = (agent) => {
+  const mood = agent.status === 'working' || (agent.status === 'idle' && agent.mood === 'done') ? MOODS[agent.mood] : null;
+  return mood ?? STATUSES[agent.status].label;
+};
+
+function tileView(id) {
+  const root = el('button', null, '', 'tile');
+  const face = el('span', root, '', 'face');
+  const canvas = el('canvas', face);
+  canvas.width = canvas.height = 256;
+  const name = el('span', face, '', 'name');
+  const meta = el('span', face, '', 'meta');
+  root.onclick = () => {
+    selected = selected === id ? null : id;
+    closeConfig();
+    arm();
+    render();
+  };
+  return { root, canvas, name, meta, agent: null };
+}
+
+function updateTile(tile, agent) {
+  tile.agent = agent;
+  tile.root.dataset.status = agent.status;
+  tile.root.dataset.stage = stageOf(agent);
+  tile.root.style.setProperty('--project', badgeColor(agent.cwd));
+  tile.root.style.setProperty('--context', agent.context ?? 0);
+  tile.root.setAttribute('aria-pressed', String(selected === agent.id));
+  tile.root.title = `${visible(agent.name)} : ${activityLabel(agent)} · ${gradeLabel(agent)}`;
+  tile.name.textContent = visible(agent.name);
+  const helpers = agent.subagents ? ` · ${agent.subagents} sous-agent(s)` : '';
+  tile.root.dataset.unseen = String(agent.unseen);
+  // La place manque sur une tuile : tant qu'une commande tourne, elle remplace le niveau (visible dans la fiche).
+  const running = agent.background.length;
+  tile.meta.textContent = running ? `⏳ arrière-plan${running > 1 ? ` (${running})` : ''}` : `${agent.unseen ? 'fini · ' : ''}${levelLabel(agent)}${helpers}`;
+  tile.root.dataset.background = String(running > 0);
+  if (running) tile.root.title += ' · commande en arrière-plan';
+  drawSprite(tile.canvas, agent.status, frame, spriteOptions(agent));
+}
+
+// Ne déplacer les nœuds que s'ils changent : déplacer un bouton pendant un clic fait perdre le clic.
+function setChildren(box, nodes) {
+  if (nodes.length === box.children.length && nodes.every((node, i) => node === box.children[i])) return;
+  const focused = document.activeElement;
+  box.replaceChildren(...nodes);
+  if (focused?.isConnected) focused.focus();
+}
+const emptyCells = Array.from({ length: 16 }, () => el('div', null, '', 'cell'));
+const pageButtons = [];
+
+function renderTiles() {
+  const list = view === 'need' ? agents.filter(needsYou) : agents;
+  const count = view === 'need' ? 1 : pageCount(agents);
+  page = Math.min(page, count - 1);
+  // « Tous » garde les places fixes, cases libres comprises ; « Besoin de toi » montre les agents à la suite.
+  const slots = view === 'need' ? list : cells(agents, page);
+  for (const id of tiles.keys()) if (!agents.some((a) => a.id === id)) tiles.delete(id);
+  const nodes = slots.map((agent, index) => {
+    if (!agent) return emptyCells[index];
+    if (!tiles.has(agent.id)) tiles.set(agent.id, tileView(agent.id));
+    const tile = tiles.get(agent.id);
+    try {
+      updateTile(tile, agent);
+    } catch (error) {
+      console.error('Tuile illisible', agent.id, error);
+    }
+    return tile.root;
+  });
+  setChildren(tilesBox, nodes);
+
+  const waiting = waitingPages(agents);
+  pagesBox.hidden = count < 2;
+  setChildren(pagesBox, Array.from({ length: count }, (_, i) => {
+    pageButtons[i] ??= button(null, String(i + 1), '', () => {
+      page = i;
+      render();
+    });
+    pageButtons[i].className = waiting.has(i) ? 'waiting' : '';
+    pageButtons[i].setAttribute('aria-pressed', String(i === page));
+    return pageButtons[i];
+  }));
+  empty.hidden = list.length > 0;
+  empty.textContent = view === 'need' ? 'Personne n’a besoin de toi.' : 'Aucun agent en cours.';
+}
+
+// La fiche est construite une fois par agent puis mise à jour, pour ne pas voler le focus ni la saisie.
+let card = null;
+const SEGMENTS = 24;
+const DETAIL = { input: 'Entrée', output: 'Sortie', cacheRead: 'Cache lu', cacheWrite: 'Cache écrit' };
+const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} M` : n >= 1000 ? thousands(n) : String(n));
+const ago = (at) => {
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60000));
+  if (minutes < 1) return 'à l’instant';
+  return minutes < 60 ? `il y a ${minutes} min` : `il y a ${Math.round(minutes / 60)} h`;
+};
+
+function buildCard(id) {
+  const root = el('div', null, '', 'card');
+  const head = el('div', root, '', 'head');
+  const canvas = el('canvas', head);
+  canvas.width = canvas.height = 256;
+  const badge = el('span', head, '', 'badge');
+  const rank = el('div', head, '', 'rank');
+  const level = el('p', rank, '', 'level');
+  const progress = el('progress', rank);
+  const name = el('h2', head);
+  const project = el('p', head, '', 'project');
+
+  const body = el('div', root, '', 'body');
+  const section = (title) => {
+    const box = el('section', body);
+    const heading = el('h3', box, title);
+    return { box, heading };
+  };
+  const state = section('État');
+  const status = el('p', state.box, '', 'state');
+  const cwd = el('p', state.box, '', 'muted');
+  const activity = el('p', state.box, '', 'muted');
+  const helpers = section('Sous-agents');
+  const helperList = el('ul', helpers.box, '', 'helpers');
+  const background = section('Commandes en arrière-plan');
+  const backgroundList = el('ul', background.box, '', 'helpers');
+  // Les demandes passent avant la réponse : c'est ce qui attend une action.
+  const requests = el('div', body);
+  const reply = section('Dernière réponse');
+  const answer = el('p', reply.box, '', 'reply');
+  const context = section('Contexte');
+  const bar = el('div', context.box, '', 'segments');
+  const segments = Array.from({ length: SEGMENTS }, () => el('i', bar));
+  const usage = el('dl', context.box);
+  const counters = Object.fromEntries(Object.entries(DETAIL).map(([key, label]) => {
+    const item = el('div', usage);
+    el('dt', item, label);
+    return [key, el('dd', item)];
+  }));
+  const grade = el('p', body, '', 'muted');
+  const error = el('p', body, '', 'error');
+  el('p', body, 'Échap ferme · ← → passe à l’agent suivant', 'muted');
+  // La barre du bas reste en vue : le retour est toujours à la même place, même sur une longue réponse.
+  const foot = el('div', root, '', 'foot');
+  // Le champ reste replié : la fiche sert d'abord à lire, on n'écrit que de temps en temps.
+  const queued = el('p', foot, '', 'queued');
+  const tell = el('form', foot, '', 'tell');
+  tell.hidden = true;
+  const input = el('input', tell);
+  input.type = 'text';
+  input.maxLength = 4000;
+  const submit = el('button', tell, 'Envoyer');
+  tell.onsubmit = async (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || submit.disabled) return;
+    const { ok } = await post('/api/message', { sessionId: id, text });
+    // Le texte n'est effacé qu'une fois pris en compte : on ne le retape pas après un échec.
+    if (ok) {
+      input.value = '';
+      showField(false);
+    }
+    error.textContent = ok ? '' : 'Message non envoyé : l’agent ne travaille plus.';
+  };
+  const bottom = el('div', foot, '', 'bar');
+  button(bottom, '‹', 'back', close).setAttribute('aria-label', 'Retour à la grille');
+  const talk = button(bottom, 'Message', 'talk', () => showField(tell.hidden));
+  const showField = (shown) => {
+    tell.hidden = !shown;
+    talk.setAttribute('aria-expanded', String(shown));
+    if (shown) input.focus();
+  };
+  // Échap replie d'abord le champ ; la fiche ne se ferme qu'au second appui.
+  input.onkeydown = (event) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    showField(false);
+    talk.focus();
+  };
+  showField(false);
+  const actions = el('span', bottom, '', 'actions');
+  const stop = button(actions, 'Arrêter', 'stop', () => post('/api/stop', { sessionId: id }));
+  const force = button(actions, 'Arrêt forcé', 'force', async () => {
+    if (!confirm(`Couper le processus de « ${name.textContent} » ? Le travail en cours sera perdu.`)) return;
+    const result = await post('/api/force-stop', { sessionId: id });
+    error.textContent = result.ok ? '' : `Arrêt forcé impossible : ${result.error ?? 'erreur inconnue'}`;
+  });
+  return {
+    id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
+    reply, answer, context, segments, usage, counters, actions, stop, force, helpers, helperList, background, backgroundList,
+  };
+}
+
+// Regarder la fiche suffit à retirer « pas encore regardé », une seule fois par tour fini.
+let seenSent = '';
+function markSeen(agent) {
+  const key = `${agent.id}:${agent.finishedAt}`;
+  if (!agent.unseen || document.hidden || seenSent === key) return;
+  seenSent = key;
+  post('/api/seen', { sessionId: agent.id });
+}
+
+// L'app Mac élargit sa grande fenêtre tant qu'une fiche est ouverte, pour ne pas cacher la grille.
+let panelShown = false;
+function tellApp(shown) {
+  if (shown === panelShown) return;
+  panelShown = shown;
+  window.webkit?.messageHandlers?.desk?.postMessage({ panel: shown });
+}
+
+// Le panneau glisse hors de l'écran avant d'être vidé. La durée suit celle du CSS.
+const SLIDE_MS = 220;
+let closing = 0;
+
+function closePanel() {
+  tellApp(false);
+  if (!card) return void (panel.hidden = true);
+  card = null;
+  panel.classList.add('closing');
+  closing = setTimeout(() => {
+    panel.classList.remove('closing');
+    panel.hidden = true;
+    panel.replaceChildren();
+  }, SLIDE_MS);
+}
+
+function renderPanel() {
+  const agent = agents.find((a) => a.id === selected);
+  if (!agent) {
+    selected = null;
+    // Déjà en train de sortir : ne pas relancer l'animation à chaque mise à jour.
+    return closePanel();
+  }
+  // Un clic pendant la sortie rouvre le panneau : on annule son effacement.
+  clearTimeout(closing);
+  panel.classList.remove('closing');
+  panel.hidden = false;
+  tellApp(true);
+  if (card?.id !== agent.id) {
+    card = buildCard(agent.id);
+    panel.replaceChildren(card.root);
+    panel.scrollTop = 0;
+    arm();
+  }
+  panel.dataset.status = agent.status;
+  panel.style.setProperty('--project', badgeColor(agent.cwd));
+  drawSprite(card.canvas, agent.status, frame, spriteOptions(agent));
+  card.name.textContent = visible(agent.name);
+  card.badge.textContent = STATUSES[agent.status].label;
+  card.project.textContent = visible(agent.cwd.split('/').filter(Boolean).pop() ?? '');
+  card.status.textContent = `${activityLabel(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · fini ${ago(agent.finishedAt)}` : ''}`;
+  card.cwd.textContent = visible(agent.cwd);
+  card.activity.textContent = visible(agent.activity);
+
+  card.helpers.box.hidden = !agent.helpers.length;
+  card.helpers.heading.textContent = `Sous-agents · ${agent.helpers.length}`;
+  card.helperList.replaceChildren(...agent.helpers.map((helper) => {
+    const item = el('li', null);
+    el('strong', item, helper.type);
+    el('span', item, ` · lancé ${ago(helper.startedAt)}`, 'muted');
+    el('p', item, helper.activity || 'Démarre', 'muted');
+    return item;
+  }));
+
+  card.background.box.hidden = !agent.background.length;
+  card.backgroundList.replaceChildren(...agent.background.map((task) => {
+    const item = el('li', null);
+    el('strong', item, task.command);
+    el('p', item, `lancée ${ago(task.startedAt)}`, 'muted');
+    return item;
+  }));
+
+  const { pet, reply } = agent;
+  card.level.textContent = pet ? `${levelLabel(agent)} · ${Math.floor((pet.into / pet.needed) * 100)} %` : '';
+  card.progress.hidden = !pet;
+  card.grade.textContent = pet ? `${gradeLabel(agent)} · encore ${tokens(pet.needed - pet.into)} avant le niveau ${pet.level + 1}` : '';
+  if (pet) {
+    card.progress.max = pet.needed;
+    card.progress.value = pet.into;
+  }
+
+  card.reply.box.hidden = !reply;
+  if (reply) {
+    card.reply.heading.textContent = reply.at ? `Dernière réponse · ${ago(reply.at)}` : 'Dernière réponse';
+    // Réécrire le même texte ferait perdre la sélection en cours.
+    const text = visible(reply.text);
+    if (card.answer.textContent !== text) card.answer.textContent = text;
+  }
+
+  const { detail } = agent;
+  card.context.box.hidden = !detail;
+  if (detail) {
+    card.context.heading.textContent = `Contexte · ${tokens(agent.contextTokens)} / ${tokens(agent.contextSize)} · ${Math.round(agent.context * 100)} %`;
+    const filled = Math.ceil(agent.context * SEGMENTS);
+    card.segments.forEach((segment, index) => segment.classList.toggle('full', index < filled));
+    for (const [key, node] of Object.entries(card.counters)) node.textContent = tokens(detail[key]);
+  }
+
+  // Claude ne peut recevoir un texte que pendant qu'il travaille.
+  const listening = ['working', 'waiting', 'permission', 'question', 'reply'].includes(agent.status);
+  // Au repos le bouton reste là, atténué : absent, on le cherche ; le champ dit pourquoi il est fermé.
+  card.talk.hidden = agent.status === 'ended';
+  card.talk.classList.toggle('off', !listening);
+  if (agent.status === 'ended') card.tell.hidden = true;
+  card.input.disabled = card.submit.disabled = !listening;
+  card.input.placeholder = listening ? 'Dis-lui quoi faire ensuite' : 'Au repos : écris-lui dans Claude';
+  // Il attend une réponse : le champ s'ouvre seul, une fois, sans voler le focus aux mises à jour suivantes.
+  const held = agent.requests.find((request) => request.kind === 'reply');
+  if (held && card.opened !== held.id) {
+    card.opened = held.id;
+    card.showField(true);
+  }
+  card.queued.hidden = !agent.queued;
+  card.queued.textContent = agent.queued ? `Partira à sa prochaine étape : « ${visible(agent.queued)} »` : '';
+  card.actions.hidden = agent.status === 'ended';
+  card.stop.disabled = agent.status === 'stopping' || agent.status === 'idle';
+  card.stop.textContent = agent.status === 'stopping' ? 'Arrêt au prochain outil' : 'Arrêter';
+  card.force.hidden = !agent.pid;
+
+  const nodes = agent.requests.map((request) => {
+    if (!requestNodes.has(request.id)) requestNodes.set(request.id, requestView(request));
+    return requestNodes.get(request.id);
+  });
+  const current = [...card.requests.children];
+  if (nodes.length !== current.length || nodes.some((node, i) => node !== current[i])) {
+    const focused = document.activeElement;
+    card.requests.replaceChildren(...nodes);
+    if (focused?.isConnected) focused.focus();
+    arm();
+  }
+  markSeen(agent);
+}
+
+// Le panneau de réglage est construit à l'ouverture : les mises à jour du desk n'écrasent pas la saisie.
+const configBox = document.getElementById('config');
+let heroes = [];
+const closeConfig = () => {
+  configBox.hidden = true;
+  heroes = [];
+  configBox.replaceChildren();
+};
+
+function openConfig() {
+  if (!configBox.hidden) return closeConfig();
+  close();
+  // Même construction que la fiche d'un agent : titre, sections, barre du bas toujours en vue.
+  const form = el('form', null, '', 'card');
+  const head = el('div', form, '', 'config-head');
+  el('h2', head, 'Niveaux et héros');
+  el('p', head, 'Les niveaux se calculent sur les tokens de chaque session.', 'muted');
+  const body = el('div', form, '', 'body');
+  el('h3', body, 'Tokens');
+  const pair = el('div', body, '', 'pair');
+  const number = (parent, label, value, step) => {
+    const wrap = el('label', parent, label);
+    const input = el('input', wrap);
+    Object.assign(input, { type: 'number', value, step, required: true });
+    return input;
+  };
+  const level2 = number(pair, 'Tokens pour le niveau 2', levels.level2, 'any');
+  const step = number(pair, 'Multiplicateur entre niveaux', levels.step, 'any');
+  el('h3', body, 'Grades et héros');
+  const rows = STAGES.map((key, index) => {
+    const row = el('div', body, '', 'hero');
+    const canvas = el('canvas', row);
+    canvas.width = canvas.height = 256;
+    const name = el('input', el('label', row, 'Nom'));
+    Object.assign(name, { type: 'text', maxLength: 24, value: levels.stages[index].name, required: true });
+    const level = number(row, 'Dès le niveau', levels.stages[index].level, 1);
+    level.disabled = index === 0;
+    const cost = el('p', row, '', 'muted');
+    heroes.push({ canvas, key });
+    drawSprite(canvas, 'working', frame, { stage: key, mood: null });
+    return { name, level, cost };
+  });
+  const read = () => checkLevels({
+    level2: Number(level2.value), step: Number(step.value),
+    stages: rows.map((row) => ({ level: Number(row.level.value), name: row.name.value })),
+  });
+  const error = el('p', body, '', 'error');
+  el('p', body, 'Échap ferme', 'muted');
+  const actions = el('div', el('div', form, '', 'foot'), '', 'bar');
+  button(actions, '‹', 'back', closeConfig).setAttribute('aria-label', 'Retour à la grille');
+  const save = el('button', actions, 'Enregistrer', 'stop');
+  const send = async (value) => {
+    const { ok } = await post('/api/levels', { levels: value });
+    if (ok) return closeConfig();
+    error.textContent = 'Réglages non enregistrés.';
+  };
+  button(actions, 'Valeurs d’origine', '', () => send(null));
+  // Sans cela, un bouton placé dans un formulaire l'enverrait.
+  for (const node of actions.querySelectorAll('button:not(.stop)')) node.type = 'button';
+  // Aperçu en direct du nombre de tokens nécessaire à chaque grade.
+  form.oninput = () => {
+    const next = read();
+    save.disabled = !next;
+    error.textContent = next ? '' : 'Vérifie les valeurs : niveaux croissants, multiplicateur de 1,05 à 3, niveau 2 à partir de 1 000 tokens.';
+    rows.forEach((row, i) => (row.cost.textContent = next ? `à partir de ${tokens(Math.ceil(threshold(next.stages[i].level, next)))} tokens` : ''));
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const next = read();
+    if (next) send(next);
+  };
+  configBox.replaceChildren(form);
+  configBox.hidden = false;
+  form.oninput();
+}
+document.getElementById('config-open').onclick = openConfig;
+
+function close() {
+  selected = null;
+  render();
+}
+
+// Parcourt les agents dans l'ordre affiché sur la grille.
+function selectNext(step) {
+  const order = view === 'need'
+    ? agents.filter(needsYou)
+    : Array.from({ length: pageCount(agents) }, (_, i) => cells(agents, i)).flat().filter(Boolean);
+  const index = order.findIndex((a) => a.id === selected);
+  if (index < 0) return;
+  selected = order[(index + step + order.length) % order.length].id;
+  page = view === 'all' ? Array.from({ length: pageCount(agents) }, (_, i) => i).find((i) => cells(agents, i).some((a) => a?.id === selected)) : page;
+  render();
+}
+
+function render() {
+  const pending = new Set(agents.flatMap((a) => a.requests.map((r) => r.id)));
+  for (const id of requestNodes.keys()) if (!pending.has(id)) requestNodes.delete(id);
+  renderTiles();
+  renderPanel();
+
+  const waits = (a) => a.requests.length > 0 || a.status === 'waiting';
+  const waiting = agents.filter(waits).length;
+  const counts = {
+    need: waiting,
+    work: agents.filter((a) => !waits(a) && (a.status === 'working' || a.status === 'stopping')).length,
+    done: agents.filter((a) => a.unseen).length,
+  };
+  for (const [kind, count] of Object.entries(counts)) {
+    const node = document.getElementById(`count-${kind}`);
+    node.textContent = count;
+    node.parentElement.classList.toggle('active', count > 0);
+  }
+  viewButtons.need.textContent = waiting ? `Besoin de toi (${waiting})` : 'Besoin de toi';
+  for (const [name, node] of Object.entries(viewButtons)) node.setAttribute('aria-pressed', String(name === view));
+  document.title = waiting ? `(${waiting}) Agent Desk` : 'Agent Desk';
+  // Dans l'app Mac, le nombre s'affiche à côté de l'icône de la barre des menus.
+  window.webkit?.messageHandlers?.desk?.postMessage(waiting);
+}
+
+for (const [name, node] of Object.entries(viewButtons)) {
+  node.onclick = () => {
+    view = name;
+    render();
+  };
+}
+holdSelect.onchange = () => post('/api/settings', { holdSeconds: Number(holdSelect.value) });
+addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') return configBox.hidden ? close() : closeConfig();
+  // Les flèches servent aussi à écrire et à choisir une option : on les laisse alors au formulaire.
+  if (event.target.matches?.('input, textarea, select') || !selected || !configBox.hidden) return;
+  if (event.key === 'ArrowRight') selectNext(1);
+  if (event.key === 'ArrowLeft') selectNext(-1);
+});
+// Revenir sur l'onglet, c'est regarder la fiche restée ouverte.
+addEventListener('visibilitychange', () => render());
+
+async function connect() {
+  const result = code ? await post('/api/session', { code }) : {};
+  if (!result.token) return void (banner.hidden = false);
+  token = result.token;
+  const events = new EventSource(`/events?token=${encodeURIComponent(token)}`);
+  events.onopen = () => (banner.hidden = true);
+  events.onerror = () => (banner.hidden = false);
+  events.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+    ({ agents } = data);
+    holdSelect.value = String(data.holdSeconds);
+    levels = data.levels;
+    render();
+  };
+}
+connect();
+
+setInterval(() => {
+  frame++;
+  for (const { canvas, agent } of tiles.values()) {
+    if (agent) drawSprite(canvas, agent.status, frame, spriteOptions(agent));
+  }
+  for (const { canvas, key } of heroes) drawSprite(canvas, 'working', frame, { stage: key, mood: null });
+  const shown = card && agents.find((a) => a.id === card.id);
+  if (shown) drawSprite(card.canvas, shown.status, frame, spriteOptions(shown));
+}, 125); // le rythme de la frappe au clavier

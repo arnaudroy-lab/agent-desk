@@ -1,0 +1,97 @@
+# Agent Desk
+
+Poste de contrôle local pour les agents Claude Code : une tuile par agent, avec réponses aux questions, autorisations et arrêt. Node.js 22 ou plus, sans dépendance.
+
+## Utilisation
+
+Lance le desk toi-même, dans un terminal qu'aucun agent ne peut lire (pas le panneau Terminal de Claude Desktop, ni tmux) :
+
+```bash
+node bin/agent-desk.js start
+```
+
+Ajoute les hooks à Claude Code, une seule fois :
+
+```bash
+node bin/agent-desk.js install
+```
+
+Ouvre le lien affiché, puis de nouvelles sessions Claude. Le lien ne sert qu'une fois : après un rechargement de la page, appuie sur Entrée dans le terminal pour en obtenir un nouveau.
+
+Pour tout retirer :
+
+```bash
+node bin/agent-desk.js uninstall
+```
+
+## App Mac (barre des menus)
+
+```bash
+sh mac/build.sh
+open "mac/build/Agent Desk.app"
+```
+
+L'app lance elle-même le desk : arrête d'abord celui d'un terminal (Ctrl+C). L'icône passe à l'orange et affiche le nombre d'agents qui ont besoin de toi ; « Ouvrir en grand » ouvre la vue complète dans une fenêtre ; « Quitter » arrête le desk. Un clic droit (ou Ctrl+clic) sur l'icône ouvre un menu : « Afficher le desk », « Garder le desk au premier plan », « Ouvrir en grand », « Lancer à l'ouverture de session » (désactivé par défaut) et « Quitter Agent Desk ». Tant qu'elle tourne, les demandes d'autorisation attendent dans le popup : « Répondre dans Claude » les rend à Claude. Reconstruis l'app si le projet ou Node change de place.
+
+## Niveaux
+
+Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de sortie de la session (hors cache) : niveau 2 à 62 500 tokens, puis chaque seuil vaut 1,25 fois le précédent (niveau 10 vers 373 000). Le personnage change de grade : Curieux, Apprenti (niveau 5), Développeur (10), Administrateur (15), DevOps (20), Architecte IT (25), Expert Sécurité (30), Maître Tech (40, environ 300 millions de tokens). Une pastille de couleur distingue les projets. Quand un agent travaille, le personnage tape au clavier (quatre poses par grade : `nom.png`, `nom-a.png`, `nom-b.png`, `nom-c.png`, de même taille). Les images sont dans `public/heroes/`. Seuls les compteurs, niveaux et places sont enregistrés, dans `~/.agent-desk/pets.json`.
+
+## Comportement
+
+- Desk arrêté ou page fermée : Claude demande comme d'habitude.
+- Une demande est retenue 10 minutes au plus.
+- Un clic sur une tuile ouvre sa fiche, où se trouvent les demandes et les boutons d'arrêt.
+- La fiche montre aussi la dernière réponse de l'agent (gardée en mémoire seulement), son contexte et ses tokens ; ← → passe à l'agent suivant.
+- « Répondre dans Claude » rend la main à tout moment.
+- Le bouton « Message » de la fiche ouvre un champ qui envoie un message à un agent au travail. Claude le reçoit après son prochain outil, ou au moment où il allait s'arrêter, comme un retour du desk et non comme un message tapé par toi. Pour un agent au repos le bouton est grisé et le champ fermé : écris-lui dans Claude.
+- « Attente » (en haut) retient un agent qui vient de finir, pendant 30 secondes, 1, 2, 5 ou 9 minutes, pour que tu lui répondes depuis le desk. Désactivée par défaut. Pendant ce temps Claude l'affiche encore au travail et un message tapé dans Claude patiente : « Arrêter maintenant » le libère tout de suite.
+- La fiche liste les sous-agents en cours, avec leur type et leur dernière action, et dit lequel demande une autorisation.
+- Une commande lancée en arrière-plan est signalée sur la tuile (« ⏳ arrière-plan ») et détaillée dans la fiche, jusqu'à sa fin.
+- Le bouton ⚙ règle les niveaux : tokens du niveau 2, multiplicateur, nom et niveau de chaque grade.
+- « Arrêter » agit tout de suite si l'agent attend une réponse, sinon à son prochain outil. Il bloque ensuite tous les outils, sous-agents compris, jusqu'à ton prochain message. Il ne coupe ni une réflexion ni une commande en cours.
+- « Arrêt forcé » coupe le processus de la session, après confirmation.
+- En mode auto, seules les actions que Claude aurait demandées arrivent au desk.
+
+## Limites
+
+- Il empêche un agent de s'autoriser par l'API, mais pas un programme malveillant lancé sous ton compte.
+- Hooks installés et desk arrêté : un programme local peut prendre le port 4517 et répondre « autoriser » à la place du desk. Lance `uninstall` si tu ne te sers plus du desk.
+- Si le réglage `allowedHttpHookUrls` existe sans l'adresse du desk, les hooks ne partent pas.
+- Écoute sur `127.0.0.1:4517` uniquement ; pas d'accès depuis le réseau.
+
+## Tests
+
+```bash
+npm test
+```
+
+## Écran rond (ESP32-S3)
+
+La carte Waveshare ESP32-S3-Touch-LCD-1.46, branchée en USB, affiche un agent à la fois : personnage, état, nom et niveau. Un glissement vers la gauche passe au suivant, vers la droite au précédent, un agent qui a besoin de toi passe devant, sinon celui qui vient de se mettre au travail. Elle permet aussi d'agir :
+
+- **Autorisation :** la commande s'affiche, avec « Refuser » et « Autoriser » (appui maintenu). Si elle ne tient pas en entier (plus de 200 caractères, plus de 6 lignes, accents ou caractères spéciaux), la carte ne propose que « Refuser » : à voir sur le Mac.
+- **Questions :** une à la fois, avec cases à cocher (plusieurs choix) ou ronds (un seul), puis « Suivant » ou « Envoyer ». La liste défile au doigt. Un libellé trop long ou dans un autre alphabet renvoie vers le Mac ; la saisie libre aussi.
+- **Fin de tour :** « Arrêter maintenant » libère un agent retenu.
+- **Arrêter :** appui long sur un agent au travail.
+
+Elle reçoit les noms, états et niveaux, et le texte d'une commande seulement quand celle-ci attend ton accord : jamais les réponses de Claude. Un programme de ton Mac capable d'écrire sur le port USB pourrait fausser ce que l'écran montre : débranche la carte si tu fais tourner des agents auxquels tu ne fais pas confiance.
+
+- Il faut `arduino-cli`, le support `esp32:esp32@3.1.1`, ImageMagick, et les exemples Waveshare dans `firmware/vendor/waveshare-1.46` (https://github.com/waveshareteam/ESP32-S3-Touch-LCD-1.46).
+- Compiler : `sh firmware/round-screen/build.sh`. Flasher : `sh firmware/round-screen/build.sh upload /dev/cu.usbmodemXXXX` (remplace le programme présent sur la carte).
+- Dire au desk où est la carte, dans `~/.agent-desk/desk.json` : `{"board":"/dev/cu.usbmodemXXXX"}`, puis relancer le desk.
+- Revenir au programme d'usine : flasher à l'adresse 0x0 le fichier `.bin` du dossier `firmware/` des exemples.
+
+## Écran 4 pouces (ESP32-4848S040)
+
+La carte Guition ESP32-4848S040 reprend le popup, sans la saisie de texte. **Ce programme n'a pas encore été essayé sur la carte**, seulement dans un simulateur sur le Mac.
+
+- **Grille :** seize agents par page, personnages animés et signes, compteurs, « Tous » ou « Besoin de toi », réglage « Attente ». Au-delà de seize, fais glisser vers les côtés ou touche un point en bas ; un point orange signale quelqu'un qui attend. Trois pages au plus (48 agents).
+- **Fiche :** toucher une tuile l'ouvre ; état, sous-agents, commandes en arrière-plan, dernière réponse, contexte et niveau. Glisser passe à l'agent suivant.
+- **Actions :** autoriser (appui maintenu, après avoir lu la commande jusqu'en bas), refuser, répondre aux questions à choix, « Répondre dans Claude », « Arrêter maintenant », arrêter, arrêt forcé avec confirmation.
+- **Style :** celui de l'app, avec ses polices et les accents.
+- **Choix multiples :** cases à cocher quand plusieurs réponses sont possibles, ronds quand une seule compte.
+- **Limites :** une commande avec des caractères inhabituels (emoji, espace insécable, autres alphabets) ou de plus de 1500 caractères se refuse depuis la carte mais s'autorise sur le Mac. La saisie libre reste sur le Mac.
+- **Ce qui passe par le câble :** les noms et états ; pour la fiche ouverte seulement, le dossier, la dernière réponse de Claude et la demande en cours.
+
+Compiler : `sh firmware/panel-4848/build.sh` (les polices sont dessinées à partir de celles du Mac avec `swift` ; celles d'Apple ne sont pas à redistribuer, ne publie donc pas le programme compilé). Flasher : `sh firmware/panel-4848/build.sh upload /dev/cu.usbserial-XXXX` (remplace le programme d'usine ; la carte passe par un convertisseur USB-série, le nom du port commence par `cu.usbserial` ou `cu.wchusbserial`). Puis ajouter `"panel":"/dev/cu.usbserial-XXXX"` dans `~/.agent-desk/desk.json` et relancer le desk. Les deux écrans peuvent être branchés ensemble.

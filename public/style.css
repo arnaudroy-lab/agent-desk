@@ -1,0 +1,174 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+/* [hidden] doit l'emporter sur les display définis plus bas. */
+[hidden] { display: none !important; }
+body { margin: 0; padding: 16px; background: #0d1017; color: #e6e8ec; font: 14px/1.4 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 12px; }
+/* Même chasse fixe en capitales que les compteurs : le titre fait partie du tableau de bord.
+   « Desk » en orange reprend la couleur d'alerte de l'icône. Polices du système, rien à télécharger. */
+.hold { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #8b93a1; font: 700 11px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; }
+.hold select { background: #171b24; color: #f4f6fb; border: 1px solid #2a2f3a; border-radius: 6px; padding: 5px 6px; font: inherit; }
+h1 { font: 800 22px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .12em; word-spacing: -.35em; text-transform: uppercase; color: #f4f6fb; margin: 0; }
+h1 span { color: #f0953c; }
+h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+#stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 760px; margin-bottom: 16px; border: 1px solid #252b37; border-radius: 10px; overflow: hidden; }
+#stats div { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #171b24; border-left: 1px solid #252b37; }
+#stats div:first-child { border-left: 0; }
+#stats strong { font: 600 34px/1 ui-monospace, Menlo, monospace; color: #555b66; }
+#stats span { font: 11px/1.3 ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: 0.08em; color: #8b93a1; }
+#stats .active[data-kind="need"] strong { color: #f2912b; }
+#stats .active[data-kind="work"] strong { color: #3fbf6f; }
+#stats .active[data-kind="done"] strong { color: #e6e8ec; }
+.tile[data-unseen="true"] .meta { color: #e6e8ec; font-weight: 600; }
+#banner { background: #4a1d1f; border: 1px solid #e5484d; border-radius: 8px; padding: 10px 12px; }
+#layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+main { flex: 1 1 320px; max-width: 760px; min-width: 0; }
+#tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+/* La bordure se remplit dans le sens des aiguilles avec le contexte utilisé. */
+.tile, .cell { aspect-ratio: 1; min-width: 0; border-radius: 12px; }
+.cell { border: 2px dashed #1f2530; }
+.tile { --context: 0; --ring: #8b93a1; border: 0; margin: 0; padding: 4px; color: inherit; font: inherit; cursor: pointer;
+  /* Toute la bordure dit l'état ; la partie vive dit le contexte. */
+  background: conic-gradient(var(--ring) calc(var(--context) * 1turn), color-mix(in srgb, var(--ring) 35%, #171b24) 0); }
+.face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 100%; border-radius: 9px; background: color-mix(in srgb, var(--ring) 9%, #171b24); padding: 4px; overflow: hidden; }
+/* Le dessin prend toute la place que le nom et le niveau laissent. */
+.face canvas { width: 100%; min-height: 0; flex: 1 1 0; object-fit: contain; }
+.face span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* Pastille du projet : tous les agents ont le même personnage. */
+.face .name::before, .head .project::before { content: ''; display: inline-block; width: 0.6em; height: 0.6em; margin-right: 0.4em; border-radius: 50%; background: var(--project, transparent); }
+.face .meta { color: #8b93a1; font-size: 11px; }
+.tile[data-status="working"] { --ring: #3fbf6f; }
+.tile[data-status="permission"] { --ring: #f2912b; }
+.tile[data-status="question"] { --ring: #4c8dff; }
+.tile[data-status="waiting"], .tile[data-status="reply"] { --ring: #e5c32c; }
+.tile[data-status="stopping"] { --ring: #e5484d; }
+.tile[data-status="permission"] .face { background: color-mix(in srgb, var(--ring) 24%, #171b24); }
+.tile[data-status="question"] .face { background: color-mix(in srgb, var(--ring) 24%, #171b24); }
+.tile[data-status="ended"] { opacity: 0.55; }
+.tile[data-status="ended"] canvas { filter: grayscale(1); }
+.tile[data-stage="master"] canvas { filter: drop-shadow(0 0 5px #ffe9a8); }
+.tile[aria-pressed="true"] { outline: 2px solid #e6e8ec; outline-offset: 2px; }
+
+#pages { display: flex; justify-content: center; gap: 6px; }
+#pages button.waiting { border-color: #f2912b; background: #3a2610; }
+/* La fiche : un panneau sombre qui glisse depuis la droite. La couleur de l'état ne sert qu'aux repères. */
+#panel { --accent: #8b93a1; --mono: ui-monospace, "SF Mono", Menlo, monospace; position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto;
+  background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font-family: var(--mono); font-size: 13px; animation: slide-in 220ms ease-out; }
+#panel.closing { animation: slide-out 220ms ease-in forwards; pointer-events: none; }
+@keyframes slide-in { from { transform: translateX(100%); } }
+@keyframes slide-out { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { #panel, #panel.closing { animation-duration: 1ms; } }
+#panel[data-status="working"] { --accent: #3fbf6f; }
+#panel[data-status="permission"] { --accent: #f2912b; }
+#panel[data-status="question"] { --accent: #4c8dff; }
+#panel[data-status="waiting"], #panel[data-status="reply"] { --accent: #e5c32c; }
+#panel[data-status="stopping"] { --accent: #e5484d; }
+.card { display: flex; flex-direction: column; min-height: 100%; }
+.head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'face badge rank' 'face name name' 'face project project'; gap: 4px 14px; align-content: start; align-items: center; padding: 16px 16px 4px; }
+.head canvas { grid-area: face; width: 84px; height: 84px; }
+.head .badge { grid-area: badge; justify-self: start; padding: 2px 8px; border: 1px solid var(--accent); color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.head .rank { grid-area: rank; min-width: 92px; text-align: right; white-space: nowrap; }
+.head .level { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.head progress { display: block; appearance: none; width: 100%; height: 4px; margin-top: 4px; border: 0; background: #2a2d35; }
+.head progress::-webkit-progress-bar { background: #2a2d35; }
+.head progress::-webkit-progress-value { background: #f0953c; }
+.head progress::-moz-progress-bar { background: #f0953c; }
+/* Grande police à empattements pour le titre, chasse fixe pour tout le reste : polices du système. */
+.head h2 { grid-area: name; font: 500 26px/1.15 ui-serif, "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -0.015em; }
+.head .project { grid-area: project; margin: 0; color: #8b93a1; overflow-wrap: anywhere; }
+.body { flex: 1; padding: 0 16px 14px; }
+.body h3 { margin: 18px 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em; color: #8b93a1; }
+.body p { margin: 2px 0; }
+.body .state { font-size: 15px; font-weight: 700; }
+.foot { position: sticky; bottom: 0; }
+/* La couleur de l'état se limite à un filet : on voit à qui l'on parle sans masquer la réponse. */
+.tell { display: flex; gap: 8px; padding: 10px 16px; background: #0b0c0f; border-top: 2px solid var(--accent); }
+.tell input[type="text"] { flex: 1; min-width: 0; margin: 0; background: #16181d; border: 1px solid #454954; border-radius: 3px; padding: 8px 10px; font: inherit; }
+.tell button { margin: 0; border: 1px solid var(--accent); border-radius: 3px; background: var(--accent); color: #0b0c0f; padding: 0 12px; font: 700 12px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.queued { margin: 0; padding: 6px 16px; background: #0b0c0f; border-top: 1px solid var(--accent); color: var(--accent); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .talk { flex: none; padding: 0 12px; border-color: var(--accent); color: var(--accent); }
+.bar .talk.off { border-color: #454954; color: #8b909b; }
+.tell :disabled { opacity: 0.6; }
+.bar .talk[aria-expanded="true"]:not(.off) { background: var(--accent); color: #0b0c0f; }
+.tile[data-background="true"] .meta { color: #f0953c; font-weight: 700; }
+.helpers { list-style: none; margin: 0; padding: 0; }
+.helpers li { border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; margin-bottom: 8px; }
+.helpers p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.bar { display: flex; gap: 8px; padding: 10px 16px; background: #0b0c0f; border-top: 1px solid #2a2d35; }
+.bar .actions { display: flex; flex: 1; gap: 8px; }
+.bar button { margin: 0; min-height: 40px; border-radius: 3px; border: 1px solid #454954; background: transparent; font: 700 12px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+.bar .back { flex: none; width: 44px; font-size: 22px; }
+.bar .stop { flex: 1; background: #e8e6df; border-color: #e8e6df; color: #0b0c0f; }
+.bar .force { border-color: #e5484d; color: #ff8b8e; }
+.reply { white-space: pre-wrap; overflow-wrap: anywhere; }
+.segments { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; }
+.segments i { height: 11px; background: #252b37; }
+.segments i.full { background: var(--accent); }
+dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 6px; }
+dt { font: 11px ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: 0.08em; color: #8b93a1; }
+dd { margin: 0; font: 600 16px ui-monospace, Menlo, monospace; }
+.muted { margin: 2px 0; color: #8b93a1; overflow-wrap: anywhere; }
+progress { width: 100%; height: 8px; accent-color: #c792ea; }
+.request { border-top: 1px solid #252b37; margin-top: 10px; padding-top: 10px; }
+pre { background: #0d1017; border-radius: 6px; padding: 8px; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+fieldset { border: 0; padding: 0; margin: 8px 0; }
+label { display: block; margin: 4px 0; }
+label small { display: block; color: #8b93a1; margin-left: 22px; }
+input[type="text"] { width: 100%; background: #0d1017; color: inherit; border: 1px solid #353c4b; border-radius: 6px; padding: 6px; }
+button { background: #252b37; color: inherit; border: 1px solid #353c4b; border-radius: 6px; padding: 6px 12px; margin: 6px 6px 0 0; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button[aria-pressed="true"]:not(.tile) { border-color: #e6e8ec; }
+button.allow { background: #1f4d30; border-color: #3fbf6f; }
+button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
+.error { color: #ff8b8e; margin: 6px 0 0; }
+
+/* Format popup (app Mac, fenêtre étroite). */
+@media (max-width: 520px) {
+  body { padding: 10px; font-size: 13px; }
+  h1 { display: none; }
+  header { margin-bottom: 8px; }
+  header button { margin-top: 0; }
+  #stats { margin-bottom: 8px; }
+  #stats div { gap: 6px; padding: 6px 8px; }
+  #stats strong { font-size: 22px; }
+  #stats span { font-size: 9px; }
+  #tiles { gap: 6px; }
+  .face span { font-size: 11px; }
+  .face .meta { font-size: 9px; }
+  /* La page défile toujours au doigt mais sans barre visible : la grille garde sa largeur à l'ouverture d'une fiche,
+     et la fiche a la seule barre de défilement. */
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
+  #panel { overscroll-behavior: contain; }
+  /* Dans le popup, la fiche prend toute la place. */
+  #panel { width: 100vw; border-left: 0; }
+}
+
+/* Grand format : tout tient dans la hauteur de la fenêtre, la fiche défile à l'intérieur. */
+@media (min-width: 521px) {
+  /* La grille est carrée : la limiter en largeur la limite aussi en hauteur. */
+  :root { --grid: clamp(360px, calc(100vh - 190px), 560px); }
+  body { display: flex; flex-direction: column; height: 100vh; }
+  #stats { max-width: var(--grid); flex: none; }
+  #layout { flex: 1; min-height: 0; flex-wrap: nowrap; align-items: stretch; }
+  /* La marge intérieure laisse la place au contour de la tuile choisie, que le défilement couperait. */
+  main { flex: 0 1 calc(var(--grid) + 8px); min-height: 0; overflow: auto; margin: -4px; padding: 4px; }
+}
+
+/* Même tiroir, mêmes polices et même barre du bas que la fiche d'un agent. */
+#config { --accent: #f0953c; --mono: ui-monospace, "SF Mono", Menlo, monospace; position: fixed; z-index: 6; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto;
+  background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font-family: var(--mono); font-size: 13px; animation: slide-in 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) { #config { animation-duration: 1ms; } }
+@media (max-width: 520px) { #config { width: 100vw; border-left: 0; overscroll-behavior: contain; } }
+.config-head { padding: 16px 16px 0; }
+.config-head h2 { margin: 0 0 4px; font: 500 26px/1.15 ui-serif, "New York", "Iowan Old Style", Georgia, serif; letter-spacing: -0.015em; }
+#config label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #8b93a1; }
+#config input { width: 100%; min-width: 0; box-sizing: border-box; background: #16181d; color: #f4f6fb; border: 1px solid #454954; border-radius: 3px; padding: 8px 10px; font: 600 14px var(--mono); }
+#config input:focus-visible { outline: 1px solid var(--accent); border-color: var(--accent); }
+#config input:disabled { opacity: 0.5; }
+#config .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#config .hero { display: grid; grid-template-columns: 72px minmax(0, 1fr) 92px; gap: 0 10px; align-items: end; border-top: 1px solid #252b37; padding: 10px 0; }
+#config .hero canvas { width: 72px; height: 72px; grid-row: span 2; align-self: center; }
+#config .hero p { grid-column: 2 / -1; margin: 6px 0 0; font-size: 11px; }
+#config .bar .stop { font-size: 12px; }

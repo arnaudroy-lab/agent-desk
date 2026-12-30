@@ -1,0 +1,190 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createRegistry } from '../src/registry.js';
+import { createPending } from '../src/pending.js';
+import { startServer } from '../src/server.js';
+
+const TOKEN = 'jeton-de-test';
+const permission = { hook_event_name: 'PermissionRequest', session_id: 's1', cwd: '/x/blog', tool_name: 'Bash', tool_input: { command: 'touch a' } };
+
+async function setup(t, options = {}) {
+  const registry = createRegistry();
+  const pending = createPending();
+  const server = await startServer({ port: 0, token: TOKEN, registry, pending, forceStop: async () => ({ ok: true }), ...options });
+  t.after(() => server.close());
+  const { port } = new URL(server.url);
+  return { registry, pending, port, server };
+}
+
+// http.request plutôt que fetch : il faut pouvoir falsifier l'en-tête Host.
+function call(port, path, { method = 'POST', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path, method, headers: { 'content-type': 'application/json', ...headers } }, (res) => {
+      let data = '';
+      res.on('data', (chunk) => (data += chunk));
+      res.on('end', () => resolve({ status: res.statusCode, body: data }));
+    });
+    req.on('error', reject);
+    req.end(typeof body === 'string' || body === undefined ? body : JSON.stringify(body));
+  });
+}
+
+function watch(port, t) {
+  return new Promise((resolve) => {
+    const messages = [];
+    const req = http.get({ host: '127.0.0.1', port, path: `/events?token=${TOKEN}` }, (res) => {
+      let buffer = '';
+      res.on('data', (chunk) => {
+        buffer += chunk;
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop();
+        for (const part of parts) if (part.startsWith('data: ')) messages.push(JSON.parse(part.slice(6)));
+        if (messages.length) resolve({ messages, close: () => req.destroy() });
+      });
+    });
+    req.on('error', () => {});
+    t.after(() => req.destroy());
+  });
+}
+
+async function until(condition) {
+  for (let i = 0; i < 200; i++) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error('condition jamais remplie');
+}
+
+const auth = { 'x-desk-token': TOKEN };
+
+test('les requêtes douteuses sont refusées', async (t) => {
+  const { port } = await setup(t);
+  assert.equal((await call(port, '/hook', { headers: { host: 'evil.example' }, body: {} })).status, 403);
+  assert.equal((await call(port, '/hook', { headers: { origin: 'http://evil.example' }, body: {} })).status, 403);
+  assert.equal((await call(port, '/hook', { headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 403);
+  assert.equal((await call(port, '/api/decide', { headers: { ...auth, origin: 'http://evil.example' }, body: {} })).status, 403);
+  assert.equal((await call(port, '/hook', { body: '{oups' })).status, 400);
+  assert.equal((await call(port, '/hook', { body: 'null' })).status, 400);
+  assert.equal((await call(port, '/hook', { body: `"${'x'.repeat(11_000_000)}"` })).status, 413);
+  assert.equal((await call(port, '/../package.json', { method: 'GET' })).status, 404);
+});
+
+test('sans le bon jeton : 401', async (t) => {
+  const { port } = await setup(t);
+  assert.equal((await call(port, '/events', { method: 'GET' })).status, 401);
+  assert.equal((await call(port, '/events?token=ancien', { method: 'GET' })).status, 401);
+  for (const path of ['/api/decide', '/api/stop', '/api/force-stop']) {
+    assert.equal((await call(port, path, { body: {} })).status, 401, path);
+    assert.equal((await call(port, path, { headers: { 'x-desk-token': 'ancien' }, body: {} })).status, 401, path);
+  }
+});
+
+test('parcours complet : la décision de la page arrive au hook', async (t) => {
+  const { port, pending } = await setup(t);
+  const viewer = await watch(port, t);
+  const hook = call(port, '/hook', { body: permission });
+  await until(() => viewer.messages.at(-1).agents[0]?.requests.length === 1);
+  const [{ id }] = viewer.messages.at(-1).agents[0].requests;
+  const decision = await call(port, '/api/decide', { headers: auth, body: { id, decision: { type: 'allow' } } });
+  assert.deepEqual(JSON.parse(decision.body), { ok: true });
+  assert.equal(JSON.parse((await hook).body).hookSpecificOutput.decision.behavior, 'allow');
+  assert.equal(pending.list().length, 0);
+});
+
+test('la fermeture de la dernière page rend les demandes à Claude', async (t) => {
+  const { port, pending } = await setup(t);
+  const viewer = await watch(port, t);
+  const hook = call(port, '/hook', { body: permission });
+  await until(() => pending.list().length === 1);
+  viewer.close();
+  assert.equal((await hook).body, '{}');
+});
+
+test('un hook abandonné par Claude retire la demande', async (t) => {
+  const { port, pending } = await setup(t);
+  await watch(port, t);
+  const req = http.request({ host: '127.0.0.1', port, path: '/hook', method: 'POST', headers: { 'content-type': 'application/json' } });
+  req.on('error', () => {});
+  req.end(JSON.stringify(permission));
+  await until(() => pending.list().length === 1);
+  req.destroy();
+  await until(() => pending.list().length === 0);
+});
+
+test('le code du lien ne sert qu’une fois et expire', async (t) => {
+  let time = 0;
+  const { port, server } = await setup(t, { now: () => time });
+  const exchange = (code) => call(port, '/api/session', { body: { code } });
+  const code = server.createCode();
+  assert.equal((await exchange('faux')).status, 401);
+  assert.deepEqual(JSON.parse((await exchange(code)).body), { token: TOKEN });
+  assert.equal((await exchange(code)).status, 401);
+  const late = server.createCode();
+  time += 10 * 60000 + 1;
+  assert.equal((await exchange(late)).status, 401);
+});
+
+test('arrêt et arrêt forcé par l’API', async (t) => {
+  const forced = [];
+  const { port, registry } = await setup(t, { forceStop: async (id) => (forced.push(id), { ok: false, error: 'introuvable' }) });
+  await call(port, '/hook', { body: { ...permission, hook_event_name: 'UserPromptSubmit' } });
+  const stop = await call(port, '/api/stop', { headers: auth, body: { sessionId: 's1' } });
+  assert.deepEqual(JSON.parse(stop.body), { ok: true });
+  assert.equal(registry.get('s1').stopRequested, true);
+  const unknown = await call(port, '/api/stop', { headers: auth, body: { sessionId: 'zz' } });
+  assert.deepEqual(JSON.parse(unknown.body), { ok: false });
+  const force = await call(port, '/api/force-stop', { headers: auth, body: { sessionId: 's1' } });
+  assert.deepEqual(JSON.parse(force.body), { ok: false, error: 'introuvable' });
+  assert.deepEqual(forced, ['s1']);
+});
+
+test('tous les fichiers de la page sont servis', async (t) => {
+  const { port } = await setup(t);
+  for (const path of ['/', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css']) {
+    assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
+  }
+  for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
+    for (const pose of ['', '-a', '-b']) {
+      assert.equal((await call(port, `/heroes/${stage}${pose}.png`, { method: 'GET' })).status, 200, stage + pose);
+    }
+  }
+});
+
+test('ouvrir une fiche marque l’agent comme regardé, avec le jeton seulement', async (t) => {
+  const { port, registry } = await setup(t);
+  registry.applyHook({ hook_event_name: 'UserPromptSubmit', session_id: 's1', cwd: '/x/a' });
+  registry.applyHook({ hook_event_name: 'Stop', session_id: 's1' });
+  assert.equal((await call(port, '/api/seen', { body: { sessionId: 's1' } })).status, 401);
+  await call(port, '/api/seen', { headers: { 'x-desk-token': TOKEN }, body: { sessionId: 's1' } });
+  assert.equal(registry.get('s1').unseen, false);
+});
+
+test('un message de la page s’affiche en attente puis arrive au hook', async (t) => {
+  const { port } = await setup(t);
+  const viewer = await watch(port, t);
+  assert.equal((await call(port, '/api/message', { body: {} })).status, 401);
+  await call(port, '/hook', { body: { hook_event_name: 'UserPromptSubmit', session_id: 's1', cwd: '/x/blog' } });
+  const sent = await call(port, '/api/message', { headers: auth, body: { sessionId: 's1', text: 'bonjour' } });
+  assert.deepEqual(JSON.parse(sent.body), { ok: true });
+  await until(() => viewer.messages.at(-1).agents[0]?.queued === 'bonjour');
+  const hook = await call(port, '/hook', { body: { hook_event_name: 'Stop', session_id: 's1' } });
+  assert.equal(JSON.parse(hook.body).decision, 'block');
+  await until(() => viewer.messages.at(-1).agents[0]?.queued === null);
+});
+
+test('le réglage de l’attente passe par la page et s’applique au Stop suivant', async (t) => {
+  const { port } = await setup(t);
+  const viewer = await watch(port, t);
+  assert.equal(viewer.messages.at(-1).holdSeconds, 0);
+  assert.equal((await call(port, '/api/settings', { body: { holdSeconds: 120 } })).status, 401);
+  const saved = await call(port, '/api/settings', { headers: auth, body: { holdSeconds: 120 } });
+  assert.deepEqual(JSON.parse(saved.body), { ok: true });
+  await until(() => viewer.messages.at(-1).holdSeconds === 120);
+  const hook = call(port, '/hook', { body: { hook_event_name: 'Stop', session_id: 's1', cwd: '/x/blog' } });
+  await until(() => viewer.messages.at(-1).agents[0]?.status === 'reply');
+  assert.ok(viewer.messages.at(-1).agents[0].requests[0].expiresAt > Date.now());
+  // Couper le réglage libère les agents déjà retenus.
+  await call(port, '/api/settings', { headers: auth, body: { holdSeconds: 0 } });
+  assert.deepEqual(JSON.parse((await hook).body), {});
+});

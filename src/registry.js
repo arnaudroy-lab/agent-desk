@@ -1,0 +1,179 @@
+import { basename } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+const STATUS_FROM_LIST = { busy: 'working', idle: 'idle', waiting: 'waiting' };
+const ACTIVITY_LIMIT = 120;
+const MOODS = {
+  Read: 'read', Grep: 'read', Glob: 'read', Edit: 'edit', Write: 'edit', NotebookEdit: 'edit',
+  WebFetch: 'web', WebSearch: 'web', Agent: 'delegate', Task: 'delegate',
+};
+
+function describe(event) {
+  const input = event.tool_input ?? {};
+  const detail = input.command ?? input.file_path ?? input.url ?? input.pattern ?? '';
+  return `${event.tool_name} ${detail}`.trim().slice(0, ACTIVITY_LIMIT);
+}
+
+// Claude annonce la fin d'une commande en arrière-plan comme un message : l'utilisateur n'y est pour rien.
+export const isTaskNotice = (event) => typeof event.prompt === 'string' && event.prompt.startsWith('<task-notification>');
+
+export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
+  const agents = new Map();
+  const listeners = [];
+
+  const publicView = ({ listed, endedAt, helpers, background, ...agent }) => ({
+    ...agent, background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
+  });
+  const list = () => [...agents.values()].map(publicView);
+  const emit = () => listeners.forEach((fn) => fn());
+
+  function ensure(id, cwd = '') {
+    let agent = agents.get(id);
+    if (!agent) {
+      agent = { id, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), background: new Map() };
+      agents.set(id, agent);
+    }
+    return agent;
+  }
+
+  // Ne met à jour (et ne notifie) que si une valeur change : la liste est relue toutes les 3 s.
+  function assign(agent, changes) {
+    const changed = Object.entries(changes).filter(([key, value]) => agent[key] !== value);
+    if (!changed.length) return false;
+    const before = agent.status;
+    Object.assign(agent, Object.fromEntries(changed), { updatedAt: now() });
+    // Un tour qui s'achève attend d'être regardé ; une interruption (mood nul) vient de l'utilisateur.
+    if (agent.status === 'idle' && (before === 'working' || before === 'waiting') && changes.mood !== null) {
+      Object.assign(agent, { unseen: true, finishedAt: now() });
+    } else if (agent.status !== 'idle') agent.unseen = false;
+    if (agent.status === 'ended') {
+      agent.endedAt ??= now();
+      agent.helpers.clear();
+      agent.background.clear();
+    } else agent.endedAt = null;
+    return true;
+  }
+
+  const newHelper = (event) => ({ id: event.agent_id, type: event.agent_type ?? 'sous-agent', activity: '', startedAt: now() });
+
+  // Les hooks d'un sous-agent portent son identifiant : on note ce que chacun fait.
+  function trackHelper(agent, event) {
+    if (!event.agent_id || event.hook_event_name !== 'PreToolUse') return false;
+    const helper = agent.helpers.get(event.agent_id) ?? newHelper(event);
+    const activity = describe(event);
+    if (agent.helpers.has(helper.id) && helper.activity === activity) return false;
+    agent.helpers.set(helper.id, { ...helper, activity });
+    return true;
+  }
+
+  // Commandes lancées en arrière-plan : elles tournent encore quand l'agent paraît au repos.
+  function trackBackground(agent, event) {
+    const tasks = agent.background;
+    const before = [...tasks.keys()].join();
+    const add = (id, command) => tasks.set(id, tasks.get(id) ?? { id, command: String(command ?? '').slice(0, ACTIVITY_LIMIT), startedAt: now() });
+    const started = event.tool_response?.backgroundTaskId;
+    if (event.hook_event_name === 'PostToolUse' && started) add(started, event.tool_input?.command);
+    if (Array.isArray(event.background_tasks)) {
+      // La liste donnée en fin de tour fait foi : une commande arrêtée sans avis disparaît ici.
+      const running = event.background_tasks.filter((task) => task?.type === 'shell' && task.status === 'running');
+      for (const id of [...tasks.keys()]) if (!running.some((task) => task.id === id)) tasks.delete(id);
+      running.forEach((task) => add(task.id, task.command));
+    }
+    // L'avis de fin arrive comme un message automatique.
+    const prompt = typeof event.prompt === 'string' ? event.prompt : '';
+    if (isTaskNotice(event)) tasks.delete(prompt.match(/<task-id>([^<]+)<\/task-id>/)?.[1]);
+    if (event.hook_event_name === 'SessionEnd') tasks.clear();
+    return before !== [...tasks.keys()].join();
+  }
+
+  return {
+    applyHook(event) {
+      if (!event.session_id) return;
+      const known = agents.has(event.session_id);
+      const agent = ensure(event.session_id, event.cwd);
+      const name = event.hook_event_name;
+      // Un sous-agent peut démarrer ou finir alors que l'agent principal est au repos : son état ne change pas.
+      if (name === 'SubagentStart' || name === 'SubagentStop') {
+        const count = agent.helpers.size;
+        if (name === 'SubagentStart') agent.helpers.set(event.agent_id, newHelper(event));
+        else agent.helpers.delete(event.agent_id);
+        if (count !== agent.helpers.size || !known) emit();
+        return;
+      }
+      // Après une interruption, les fins de sous-agents peuvent ne jamais arriver.
+      if (name === 'Interrupt' && agent.helpers.size) {
+        agent.helpers.clear();
+        emit();
+      }
+      const helped = trackHelper(agent, event);
+      const backgrounded = trackBackground(agent, event);
+      const changes = {};
+      // Stop ne lève pas l'arrêt : un sous-agent en arrière-plan peut encore travailler.
+      if (name === 'Stop' || name === 'Interrupt' || name === 'StopFailure') {
+        Object.assign(changes, { status: 'idle', mood: name === 'Stop' ? 'done' : null });
+      } else if (name === 'SessionEnd') Object.assign(changes, { status: 'ended', stopRequested: false, mood: null });
+      else {
+        changes.status = 'working';
+        // Un nouveau message rend caduque une demande d'arrêt restée sans effet.
+        if (name === 'UserPromptSubmit' && !isTaskNotice(event)) changes.stopRequested = false;
+        if (name === 'PreCompact') changes.mood = 'compact';
+        else if (name === 'PreToolUse' || name === 'PermissionRequest') changes.mood = MOODS[event.tool_name] ?? 'run';
+        else changes.mood = 'think';
+        if (event.tool_name) changes.activity = describe(event);
+      }
+      if (assign(agent, changes) || helped || backgrounded || !known) emit();
+    },
+
+    syncSessions(sessions) {
+      let changed = false;
+      const seen = new Set();
+      for (const session of sessions) {
+        seen.add(session.sessionId);
+        const known = agents.has(session.sessionId);
+        const agent = ensure(session.sessionId, session.cwd);
+        agent.listed = true;
+        const changes = { pid: session.pid, cwd: session.cwd, status: STATUS_FROM_LIST[session.status] ?? 'idle' };
+        if (session.name) changes.name = session.name;
+        else if (!known) changes.name = basename(session.cwd) || session.sessionId;
+        changed = assign(agent, changes) || !known || changed;
+      }
+      for (const agent of agents.values()) {
+        if (agent.listed && !seen.has(agent.id)) changed = assign(agent, { status: 'ended' }) || changed;
+        if (agent.endedAt !== null && now() - agent.endedAt > endedTtlMs) {
+          agents.delete(agent.id);
+          changed = true;
+        }
+      }
+      if (changed) emit();
+    },
+
+    // Données d'affichage (niveau, contexte, place) : elles ne comptent pas comme une activité.
+    annotate(id, data) {
+      const agent = agents.get(id);
+      if (!agent || Object.entries(data).every(([key, value]) => isDeepStrictEqual(agent[key], value))) return;
+      Object.assign(agent, data);
+      emit();
+    },
+
+    markSeen(id) {
+      const agent = agents.get(id);
+      if (!agent?.unseen) return;
+      agent.unseen = false;
+      emit();
+    },
+
+    // Relancé depuis le desk : aucun hook ne l'annonce avant son prochain outil.
+    resume(id) {
+      const agent = agents.get(id);
+      if (agent && assign(agent, { status: 'working', mood: 'think' })) emit();
+    },
+
+    requestStop(id) {
+      const agent = agents.get(id);
+      if (agent && assign(agent, { stopRequested: true })) emit();
+    },
+    get: (id) => (agents.has(id) ? publicView(agents.get(id)) : undefined),
+    list,
+    onChange: (fn) => listeners.push(fn),
+  };
+}

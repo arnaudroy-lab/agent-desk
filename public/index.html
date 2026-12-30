@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Desk</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1>Agent <span>Desk</span></h1>
+  <nav>
+    <button id="view-all" aria-pressed="true">Tous</button>
+    <button id="view-need" aria-pressed="false">Besoin de toi</button>
+  </nav>
+  <label class="hold" title="À la fin d’un tour, le desk retient l’agent pour que tu puisses lui répondre">
+    Attente
+    <select id="hold">
+      <option value="0">non</option>
+      <option value="30">30 s</option>
+      <option value="60">1 min</option>
+      <option value="120">2 min</option>
+      <option value="300">5 min</option>
+      <option value="540">9 min</option>
+    </select>
+  </label>
+  <button id="config-open" title="Niveaux et héros" aria-label="Configurer les niveaux et les héros">⚙</button>
+</header>
+<div id="stats">
+  <div data-kind="need"><strong id="count-need">0</strong><span>ont besoin<br>de toi</span></div>
+  <div data-kind="work"><strong id="count-work">0</strong><span>au<br>travail</span></div>
+  <div data-kind="done"><strong id="count-done">0</strong><span>finis, pas<br>regardés</span></div>
+</div>
+<p id="banner" hidden>Lien périmé ou desk arrêté : dans le terminal du desk, appuie sur Entrée et ouvre le nouveau lien.</p>
+<div id="layout">
+  <main>
+    <div id="tiles"></div>
+    <nav id="pages" hidden></nav>
+    <p id="empty" hidden></p>
+  </main>
+  <aside id="panel" hidden></aside>
+  <aside id="config" hidden></aside>
+</div>
+<script type="module" src="app.js"></script>
+</html>
