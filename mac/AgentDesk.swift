@@ -93,6 +93,15 @@ final class FirstClickWebView: WKWebView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// Les places proposées à un nouveau compagnon : le milieu de l'écran, puis à tour de rôle à droite et à gauche,
+/// tant qu'elles tiennent à l'écran.
+func companionSlots(minX: CGFloat, maxX: CGFloat) -> [CGFloat] {
+  let width: CGFloat = 132, step: CGFloat = 140
+  let middle = ((minX + maxX - width) / 2).rounded()
+  let around = (1...12).flatMap { [middle + CGFloat($0) * step, middle - CGFloat($0) * step] }
+  return [middle] + around.filter { $0 >= minX && $0 + width <= maxX }
+}
+
 /// Une fenêtre transparente, toujours devant, qui ne prend jamais le clavier : un seul personnage dedans.
 private final class Companion {
   let window: NSPanel
@@ -190,7 +199,7 @@ final class Companions: NSObject, WKScriptMessageHandler {
     return configuration
   }
 
-  /// Là où chacun a été posé, sinon la première place libre en bas à droite.
+  /// Là où chacun a été posé, sinon la première place libre en bas au milieu.
   private func origin(for key: String) -> NSPoint {
     let saved = UserDefaults.standard.dictionary(forKey: placesKey) as? [String: String]
     if let text = saved?[key] {
@@ -199,12 +208,12 @@ final class Companions: NSObject, WKScriptMessageHandler {
       if NSScreen.screens.contains(where: { $0.visibleFrame.insetBy(dx: -40, dy: -40).contains(point) }) { return point }
     }
     let screen = NSScreen.main?.visibleFrame ?? .zero
-    var point = NSPoint(x: screen.maxX - 148, y: screen.minY + 12)
-    while point.x - 140 > screen.minX,
-          shown.values.contains(where: { $0.window.isVisible && $0.window.frame.intersects(NSRect(x: point.x, y: point.y, width: 132, height: 100)) }) {
-      point.x -= 140
+    let points = companionSlots(minX: screen.minX, maxX: screen.maxX).map { NSPoint(x: $0, y: screen.minY + 12) }
+    let free = points.first { point in
+      !shown.values.contains { $0.window.isVisible && $0.window.frame.intersects(NSRect(x: point.x, y: point.y, width: 132, height: 100)) }
     }
-    return point
+    // Tout est pris : le milieu, quitte à recouvrir un autre.
+    return free ?? points[0]
   }
 
   private func remember(_ companion: Companion) {
