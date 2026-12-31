@@ -1,6 +1,8 @@
 # Agent Desk
 
-Poste de contrôle local pour les agents Claude Code : une tuile par agent, avec réponses aux questions, autorisations et arrêt. Node.js 22 ou plus, sans dépendance.
+Poste de contrôle local pour les agents Claude Code, Codex et Cursor : une tuile par agent, avec réponses aux questions, autorisations et arrêt. Node.js 22 ou plus, sans dépendance.
+
+**Suivre ses agents devient un jeu.** Chaque agent est un héros qui évolue à mesure qu'il travaille : il gagne des niveaux et change d'allure, de Curieux à Maître Tech en passant par Développeur, DevOps ou Architecte IT. Claude, Codex et Cursor ont chacun leur personnage, et les sous-agents forment une équipe de petits robots qui sortent de l'œuf puis grandissent. Le détail est dans [Niveaux](#niveaux).
 
 ## Utilisation
 
