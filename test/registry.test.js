@@ -150,7 +150,7 @@ test('chaque sous-agent est suivi avec son type et ce qu’il fait, puis retiré
   const registry = createRegistry({ now: () => 1000 });
   const hook = (hook_event_name, extra) => registry.applyHook({ session_id: 's1', cwd: '/x', hook_event_name, ...extra });
   hook('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
-  assert.deepEqual(registry.get('s1').helpers, [{ id: 'a1', type: 'Explore', activity: '', startedAt: 1000 }]);
+  assert.deepEqual(registry.get('s1').helpers, [{ id: 'a1', type: 'Explore', activity: '', actions: 0, startedAt: 1000 }]);
   hook('PreToolUse', { agent_id: 'a1', agent_type: 'Explore', tool_name: 'Read', tool_input: { file_path: '/x/a.js' } });
   assert.equal(registry.get('s1').helpers[0].activity, 'Read /x/a.js');
   // Un sous-agent démarré avant le desk apparaît à son premier outil.
@@ -173,4 +173,21 @@ test('une commande en arrière-plan reste signalée jusqu’à sa fin', () => {
   assert.deepEqual(commands(), ['npm run dev']);
   hook('SessionEnd');
   assert.deepEqual(commands(), []);
+});
+
+test('les actions d’un sous-agent sont comptées, et son départ reste visible quelques secondes', () => {
+  let time = 1000;
+  const registry = createRegistry({ now: () => time });
+  const hook = (hook_event_name, extra) => registry.applyHook({ session_id: 's1', cwd: '/x', hook_event_name, ...extra });
+  hook('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
+  const read = { agent_id: 'a1', tool_name: 'Read', tool_input: { file_path: '/x/a.js' } };
+  hook('PreToolUse', read);
+  // La même action répétée compte quand même.
+  hook('PreToolUse', read);
+  assert.equal(registry.get('s1').helpers[0].actions, 2);
+  hook('SubagentStop', { agent_id: 'a1' });
+  assert.equal(registry.get('s1').subagents, 0);
+  assert.deepEqual(registry.get('s1').departed.map((h) => [h.id, h.actions, h.endedAt]), [['a1', 2, 1000]]);
+  time += 16000;
+  assert.deepEqual(registry.get('s1').departed, []);
 });

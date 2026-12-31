@@ -79,6 +79,7 @@ Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de s
 - Une commande lancée en arrière-plan est signalée sur la tuile (« ⏳ arrière-plan ») et détaillée dans la fiche, jusqu'à sa fin.
 - Le bouton ⚙ ouvre les réglages. Les onglets **Claude**, **Codex** et **Cursor** règlent chacun leur barème : tokens du niveau 2, multiplicateur, nom et niveau de chaque grade.
 - L'onglet **Hooks** montre l'état des trois installations et permet d'installer, mettre à jour ou retirer. Une confirmation affiche le fichier et les événements avant d'écrire, et une sauvegarde est créée.
+- Dans la fiche d'un agent qui a des sous-agents, **Équipe** ouvre une vue façon jeu de rôle : PV (contexte restant), XP (niveau suivant) et un robot par sous-agent, qui sort de l'œuf puis grandit avec ses actions. Images dans `public/heroes/subagent/`.
 - « Arrêter » agit tout de suite si l'agent attend une réponse, sinon à son prochain outil. Il bloque ensuite tous les outils, sous-agents compris, jusqu'à ton prochain message. Il ne coupe ni une réflexion ni une commande en cours.
 - « Arrêt forcé » coupe le processus de la session, après confirmation.
 - En mode auto, seules les actions que Claude aurait demandées arrivent au desk.

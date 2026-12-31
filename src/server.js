@@ -15,6 +15,7 @@ const FILES = {
   '/app.js': ['app.js', 'text/javascript'],
   '/sprite.js': ['sprite.js', 'text/javascript'],
   '/levels.js': ['levels.js', 'text/javascript'],
+  '/team.js': ['team.js', 'text/javascript'],
   '/text.js': ['text.js', 'text/javascript'],
   '/grid.js': ['grid.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],

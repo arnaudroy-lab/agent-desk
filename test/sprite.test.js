@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { signFor, badgeColor, imagePath, drawSprite, framePaths, STATUSES, MOODS, STAGES, STAGE_LABELS, STARS, SIGNS, signFrame } from '../public/sprite.js';
+import { signFor, badgeColor, imagePath, drawSprite, framePaths, STATUSES, MOODS, STAGES, STAGE_LABELS, STARS, SIGNS, signFrame, toolPaths } from '../public/sprite.js';
 
 test('chaque état a un libellé et une couleur', () => {
   assert.deepEqual(Object.keys(STATUSES).sort(), ['ended', 'idle', 'permission', 'question', 'reply', 'stopping', 'waiting', 'working']);
@@ -105,4 +105,10 @@ test('un signe animé reste dans le canevas', () => {
       drawSprite({ width: 480, height: 480, getContext: () => context }, status, frame, { mood });
     }
   }
+});
+
+test('le robot des sous-agents a ses images, servies avec la page', () => {
+  const paths = toolPaths().filter((path) => path.startsWith('/heroes/subagent/'));
+  assert.equal(paths.length, STAGES.length * 4);
+  for (const path of paths) assert.equal(readFileSync(new URL(`../public${path}`, import.meta.url)).subarray(1, 4).toString(), 'PNG', path);
 });

@@ -1,5 +1,6 @@
 import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } from './sprite.js';
 import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js';
+import { createTeamView } from './team.js';
 import { cells, pageCount, needsYou, waitingPages } from './grid.js';
 import { visible } from './text.js';
 
@@ -261,6 +262,7 @@ function buildCard(id) {
   const activity = el('p', state.box, '', 'muted');
   const helpers = section('Sous-agents');
   const helperList = el('ul', helpers.box, '', 'helpers');
+  button(helpers.box, 'Équipe', 'team-open', () => team.open(id, agents));
   const background = section('Commandes en arrière-plan');
   const backgroundList = el('ul', background.box, '', 'helpers');
   // Les demandes passent avant la réponse : c'est ce qui attend une action.
@@ -593,6 +595,7 @@ function hooksPane() {
 
 function openConfig() {
   if (!configBox.hidden) return closeConfig();
+  team.close();
   close();
   // Même construction que la fiche d'un agent : titre, sections, barre du bas toujours en vue.
   const form = el('form', null, '', 'card');
@@ -710,6 +713,12 @@ for (const [name, node] of Object.entries(viewButtons)) {
 }
 holdSelect.onchange = () => post('/api/settings', { holdSeconds: Number(holdSelect.value) });
 addEventListener('keydown', (event) => {
+  // La vue d'équipe est par-dessus le reste : ses touches passent avant.
+  if (team.opened) {
+    if (event.key === 'Escape') team.close();
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') team.next(event.key === 'ArrowRight' ? 1 : -1, agents);
+    return;
+  }
   if (event.key === 'Escape') return configBox.hidden ? close() : closeConfig();
   // Les flèches servent aussi à écrire et à choisir une option : on les laisse alors au formulaire.
   if (event.target.matches?.('input, textarea, select') || !selected || !configBox.hidden) return;
@@ -732,8 +741,10 @@ async function connect() {
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
     render();
+    team.render(agents);
   };
 }
+const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 connect();
 
 setInterval(() => {
@@ -744,4 +755,7 @@ setInterval(() => {
   for (const { canvas, key, tool } of heroes) drawSprite(canvas, 'working', frame, { stage: key, mood: null, tool });
   const shown = card && agents.find((a) => a.id === card.id);
   if (shown) drawSprite(card.canvas, shown.status, frame, spriteOptions(shown));
+  team.animate(frame);
+  // Une fois par seconde : les robots partis s'effacent sans attendre un nouvel événement du desk.
+  if (frame % 8 === 0) team.render(agents);
 }, 125); // le rythme de la frappe au clavier

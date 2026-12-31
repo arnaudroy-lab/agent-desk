@@ -21,8 +21,10 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   const agents = new Map();
   const listeners = [];
 
-  const publicView = ({ listed, endedAt, helpers, background, newTokens, ...agent }) => ({
-    ...agent, background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
+  // Le temps de lire « Mission accomplie » dans la vue d'équipe.
+  const DEPARTED_MS = 15000;
+  const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, ...agent }) => ({
+    ...agent, departed: departed.filter((helper) => now() - helper.endedAt < DEPARTED_MS), background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
   });
   const list = () => [...agents.values()].map(publicView);
   const emit = () => listeners.forEach((fn) => fn());
@@ -30,7 +32,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   function ensure(id, cwd = '') {
     let agent = agents.get(id);
     if (!agent) {
-      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), background: new Map() };
+      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), departed: [], background: new Map() };
       agents.set(id, agent);
     }
     return agent;
@@ -54,15 +56,14 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     return true;
   }
 
-  const newHelper = (event) => ({ id: event.agent_id, type: event.agent_type ?? 'sous-agent', activity: '', startedAt: now() });
+  const newHelper = (event) => ({ id: event.agent_id, type: event.agent_type ?? 'sous-agent', activity: '', actions: 0, startedAt: now() });
 
   // Les hooks d'un sous-agent portent son identifiant : on note ce que chacun fait.
   function trackHelper(agent, event) {
     if (!event.agent_id || event.hook_event_name !== 'PreToolUse') return false;
     const helper = agent.helpers.get(event.agent_id) ?? newHelper(event);
     const activity = describe(event);
-    if (agent.helpers.has(helper.id) && helper.activity === activity) return false;
-    agent.helpers.set(helper.id, { ...helper, activity });
+    agent.helpers.set(helper.id, { ...helper, activity, actions: helper.actions + 1 });
     return true;
   }
 
@@ -104,7 +105,11 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       if (name === 'SubagentStart' || name === 'SubagentStop') {
         const count = agent.helpers.size;
         if (name === 'SubagentStart') agent.helpers.set(event.agent_id, newHelper(event));
-        else agent.helpers.delete(event.agent_id);
+        else {
+          const gone = agent.helpers.get(event.agent_id);
+          if (gone) agent.departed = [...agent.departed.filter((helper) => now() - helper.endedAt < DEPARTED_MS), { ...gone, endedAt: now() }];
+          agent.helpers.delete(event.agent_id);
+        }
         if (count !== agent.helpers.size || !known) emit();
         return;
       }

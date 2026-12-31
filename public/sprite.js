@@ -32,7 +32,9 @@ const posePath = (stage, pose) => `/heroes/${stage}${pose}.png`;
 export const framePaths = (stage) => POSES.slice(1).map((pose) => posePath(stage, pose));
 // Codex et Cursor ont chacun leur personnage, avec les mêmes grades, dans un sous-dossier de heroes/.
 export const TOOL_LABELS = { codex: 'Codex', cursor: 'Cursor' };
-export const toolPaths = () => Object.keys(TOOL_LABELS).flatMap((tool) => STAGES.flatMap((stage) => POSES.map((pose) => posePath(`${tool}/${stage}`, pose))));
+// Les robots des sous-agents sont un jeu d'images de plus, sans nom d'outil.
+const IMAGE_SETS = [...Object.keys(TOOL_LABELS), 'subagent'];
+export const toolPaths = () => IMAGE_SETS.flatMap((tool) => STAGES.flatMap((stage) => POSES.map((pose) => posePath(`${tool}/${stage}`, pose))));
 
 // Signes en haut à droite, sur une grille de 48 cases : assez petits pour ne pas cacher le personnage.
 export const SIGNS = {
@@ -123,7 +125,7 @@ export function drawSprite(canvas, status, frame, { stage = 'curious', mood = nu
   context.clearRect(0, 0, size, size);
   // Toutes chargées d'avance : la première frappe ne clignote pas.
   // Tant que l'image de son outil n'est pas là, l'agent garde le personnage commun.
-  const own = TOOL_LABELS[tool] && ready(load(posePath(`${tool}/${stage}`, ''))) ? `${tool}/${stage}` : stage;
+  const own = IMAGE_SETS.includes(tool) && ready(load(posePath(`${tool}/${stage}`, ''))) ? `${tool}/${stage}` : stage;
   const poses = POSES.map((pose) => load(posePath(own, pose)));
   // Un pas d'animation dure 125 ms : une pose tous les deux pas.
   const posed = poses[status === 'working' ? Math.floor(frame / 2) % poses.length : 0];

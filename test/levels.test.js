@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_LEVELS, checkLevels, threshold, progressFor } from '../public/levels.js';
+import { DEFAULT_LEVELS, checkLevels, threshold, progressFor, helperStage } from '../public/levels.js';
 import { createPetStore } from '../src/pets.js';
 import { createSettings } from '../src/settings.js';
 
@@ -61,4 +61,8 @@ test('le niveau d’un agent suit le barème de son outil', () => {
   const store = createPetStore({ path, levels: (tool) => (tool === 'codex' ? custom() : DEFAULT_LEVELS) });
   assert.equal(store.update('a', 10000).level, 1);
   assert.equal(store.add('b', 10000, 'codex').level, 2);
+});
+
+test('le robot d’un sous-agent sort de l’œuf puis grandit tous les sept actes', () => {
+  assert.deepEqual([0, 1, 7, 8, 42, 43, 500].map(helperStage), ['curious', 'apprentice', 'apprentice', 'developer', 'security', 'master', 'master']);
 });

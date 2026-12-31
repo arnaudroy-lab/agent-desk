@@ -10,6 +10,9 @@ export const LEVEL_TOOLS = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' 
 // Dans le même ordre que les images de heroes/.
 export const STAGE_KEYS = ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master'];
 
+// Un sous-agent n'a pas de tokens à lui : son robot grandit avec ses actions, de l'œuf au dernier grade.
+export const helperStage = (actions) => STAGE_KEYS[Math.min(STAGE_KEYS.length - 1, Math.ceil(actions / 7))];
+
 const between = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 
 // Renvoie des réglages propres, ou null : un barème incohérent bloquerait le calcul ou les grades.

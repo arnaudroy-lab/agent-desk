@@ -181,3 +181,31 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .hook-state { flex: 1; color: #8b93a1; }
 .hook-state.installed { color: #3fbf6f; }
 .hook-state.outdated, .hook-state.unreadable { color: #f0953c; }
+
+/* Vue d'équipe : cadre double et barres en cases, comme un menu de jeu de rôle. */
+#team { --accent: #f0953c; --mono: ui-monospace, "SF Mono", Menlo, monospace; position: fixed; z-index: 7; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto;
+  background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font-family: var(--mono); font-size: 13px; animation: slide-in 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) { #team { animation-duration: 1ms; } }
+@media (max-width: 520px) { #team { width: 100vw; border-left: 0; overscroll-behavior: contain; } }
+#team canvas { image-rendering: pixelated; flex: none; }
+.team-title { margin: 0; padding: 16px 16px 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); overflow-wrap: anywhere; }
+.leader { display: flex; gap: 12px; align-items: center; padding: 10px; border: 3px double #e8e6df; border-radius: 4px; background: #121520; }
+.leader > div { flex: 1; min-width: 0; }
+.leader canvas { width: 112px; height: 112px; }
+.action { margin: 4px 0 0; overflow-wrap: anywhere; }
+.gauge { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; }
+.gauge span { width: 18px; font-weight: 700; }
+.gauge .cells { flex: 1; display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; }
+.gauge i { height: 9px; background: #252b37; }
+.gauge.hp i.full { background: #3fbf6f; }
+.gauge.xp i.full { background: var(--accent); }
+.gauge small { min-width: 56px; text-align: right; color: #8b93a1; }
+.party { list-style: none; margin: 0 0 12px 24px; padding: 0; border-left: 2px solid #454954; }
+.party li { position: relative; display: flex; gap: 10px; align-items: center; margin: 10px 0 0 16px; padding: 6px 10px; border: 1px solid #454954; border-radius: 4px; }
+/* La branche qui relie le compagnon à son chef. */
+.party li::before { content: ''; position: absolute; left: -18px; top: 50%; width: 18px; border-top: 2px solid #454954; }
+.party li > div { min-width: 0; }
+.party canvas { width: 96px; height: 96px; }
+.party p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.party li.gone { opacity: .6; }
+.team-open { margin: 4px 0 0; }
