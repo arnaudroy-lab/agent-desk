@@ -1,0 +1,89 @@
+// Les compagnons posés sur le bureau. La même page sert à deux choses dans l'app Mac :
+// avec un code, une vue cachée suit le desk ; sans code, chaque fenêtre dessine un seul personnage.
+import { drawSprite, STATUSES } from './sprite.js';
+import { companionCards } from './grid.js';
+import { visible } from './text.js';
+
+const native = window.webkit?.messageHandlers?.companions;
+const code = new URLSearchParams(location.hash.slice(1)).get('code');
+if (code) history.replaceState(null, '', location.pathname);
+
+async function follow() {
+  let agents = null;
+  let hidden = new Set();
+  const report = () => agents && native?.postMessage(companionCards(agents, hidden));
+  // Le Mac garde le choix des masqués : il le donne au chargement, puis à chaque changement.
+  window.hideCompanions = (keys) => {
+    hidden = new Set(keys);
+    report();
+  };
+  native?.postMessage({ ready: true });
+  const res = await fetch('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+  if (!res.ok) return;
+  const { token } = await res.json();
+  const events = new EventSource(`/events?token=${encodeURIComponent(token)}`);
+  events.onmessage = (event) => {
+    ({ agents } = JSON.parse(event.data));
+    report();
+  };
+}
+
+function show() {
+  const root = document.getElementById('companion');
+  const bubble = root.appendChild(document.createElement('div'));
+  bubble.className = 'bubble';
+  const canvas = root.appendChild(document.createElement('canvas'));
+  canvas.width = canvas.height = 256;
+  const name = root.appendChild(document.createElement('span'));
+  name.className = 'name';
+  let card = null;
+  let frame = 0;
+  const draw = () => card && drawSprite(canvas, card.status, frame, { stage: card.stage, mood: card.mood, tool: card.tool });
+
+  window.showCompanion = (next) => {
+    card = next;
+    root.style.setProperty('--status', STATUSES[card.status].color);
+    bubble.textContent = visible(card.said);
+    bubble.hidden = !card.said;
+    name.textContent = visible(card.more ? `${card.name} +${card.more}` : card.name);
+    draw();
+    // La fenêtre épouse son personnage : rien d'autre ne gêne les clics sur le bureau.
+    native?.postMessage({ size: [root.offsetWidth, root.offsetHeight] });
+  };
+
+  // Le menu de WebKit (recharger…) n'a pas de sens ici : le Mac affiche le sien.
+  addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    native?.postMessage({ menu: true });
+  });
+
+  // Le même geste déplace la fenêtre ou ouvre la fiche : c'est la distance parcourue qui décide.
+  let press = null;
+  addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    press = { x: event.screenX, y: event.screenY, moved: false };
+    // Pour recevoir la suite du geste même quand le curseur sort de la petite fenêtre.
+    event.target.setPointerCapture(event.pointerId);
+  });
+  addEventListener('pointermove', (event) => {
+    if (!press) return;
+    const dx = event.screenX - press.x;
+    const dy = event.screenY - press.y;
+    if (!press.moved && Math.hypot(dx, dy) < 4) return;
+    press = { x: event.screenX, y: event.screenY, moved: true };
+    native?.postMessage({ move: [dx, dy] });
+  });
+  addEventListener('pointerup', () => {
+    if (press && !press.moved && card) native?.postMessage({ open: card.id });
+    press = null;
+  });
+
+  setInterval(() => {
+    frame++;
+    draw();
+  }, 125);
+  native?.postMessage({ ready: true });
+}
+
+if (code) follow();
+else show();

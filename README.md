@@ -34,6 +34,8 @@ node bin/agent-desk.js uninstall
 
 *Agents de démonstration.*
 
+**Compagnons sur le bureau :** un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtres. Il tape quand l’agent travaille et affiche une bulle quand il a quelque chose à dire. Un clic ouvre sa fiche, un glisser place chacun où tu veux (sa place est retenue par dossier), et un clic droit sur l’un d’eux le masque. Le menu de l’icône (clic droit) choisit lesquels afficher, ou les masque tous.
+
 ```bash
 sh mac/build.sh
 open "mac/build/Agent Desk.app"
@@ -60,9 +62,9 @@ node bin/agent-desk.js install cursor
 
 - Les niveaux se calculent sur les tokens reçus depuis l’installation.
 - Le pourcentage de contexte de Codex est approximatif, et Cursor ne le donne pas.
-- Sans nouvelle depuis 30 minutes, un agent Codex ou Cursor au repos est retiré.
+- Sans nouvelle depuis 4 heures, un agent Codex ou Cursor au repos est retiré.
 - Chacun a son personnage, avec les huit grades : `public/heroes/codex/` et `public/heroes/cursor/`.
-- Les écrans ESP32 les affichent avec le personnage habituel.
+- Les écrans ESP32 les affichent aussi, une fois leur programme reflashé.
 
 ## Niveaux
 

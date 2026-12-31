@@ -65,7 +65,10 @@ test('les tokens de Cursor s’ajoutent, et un long silence retire l’agent', a
   assert.equal(registry.takeTokens('k1'), 100);
   assert.equal(registry.get('k1').name, 'site');
   assert.equal(registry.get('k1').contextSize, 0);
-  time = 31 * 60000;
+  time = 239 * 60000;
+  registry.expire();
+  assert.ok(registry.get('k1'));
+  time = 241 * 60000;
   registry.expire();
   assert.equal(registry.get('k1'), undefined);
 });

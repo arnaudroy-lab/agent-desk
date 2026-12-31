@@ -87,10 +87,195 @@ final class Desk {
   }
 }
 
+/// Le premier clic agit, sans devoir d'abord activer la fenêtre.
+final class FirstClickWebView: WKWebView {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Une fenêtre transparente, toujours devant, qui ne prend jamais le clavier : un seul personnage dedans.
+private final class Companion {
+  let window: NSPanel
+  let web: WKWebView
+  var key = ""
+  var card: [String: Any] = [:]
+  var ready = false
+
+  init(configuration: WKWebViewConfiguration, navigation: WKNavigationDelegate, page: URL) {
+    web = FirstClickWebView(frame: NSRect(x: 0, y: 0, width: 132, height: 140), configuration: configuration)
+    web.navigationDelegate = navigation
+    web.setValue(false, forKey: "drawsBackground")
+    window = NSPanel(contentRect: web.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = false
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    window.hidesOnDeactivate = false
+    window.isReleasedWhenClosed = false
+    window.contentView = web
+    web.load(URLRequest(url: page))
+  }
+
+  func update() {
+    guard ready, let data = try? JSONSerialization.data(withJSONObject: card) else { return }
+    web.evaluateJavaScript("window.showCompanion?.(\(String(decoding: data, as: UTF8.self)))")
+  }
+
+  func close() {
+    web.configuration.userContentController.removeScriptMessageHandler(forName: "companions")
+    window.orderOut(nil)
+  }
+}
+
+/// Les compagnons : une vue cachée suit le desk, puis une fenêtre par agent, que l'on place séparément.
+final class Companions: NSObject, WKScriptMessageHandler {
+  var onOpen: ((String) -> Void)?
+  private var hub: WKWebView?
+  private var page: URL?
+  private weak var navigation: WKNavigationDelegate?
+  private var shown: [String: Companion] = [:] // clé de l'agent → sa fenêtre
+  private let placesKey = "companionPlaces"
+  private let hiddenKey = "companionHiddenKeys"
+  /// Tous les agents ouverts, masqués compris : la liste du menu.
+  private(set) var all: [(key: String, label: String)] = []
+
+  var hidden: [String] { UserDefaults.standard.stringArray(forKey: hiddenKey) ?? [] }
+
+  func setHidden(_ keys: [String]) {
+    UserDefaults.standard.set(keys, forKey: hiddenKey)
+    sendHidden()
+  }
+
+  func toggle(_ key: String) {
+    setHidden(hidden.contains(key) ? hidden.filter { $0 != key } : hidden + [key])
+  }
+
+  private func sendHidden() {
+    guard let data = try? JSONSerialization.data(withJSONObject: hidden) else { return }
+    hub?.evaluateJavaScript("window.hideCompanions?.(\(String(decoding: data, as: UTF8.self)))")
+  }
+
+  @objc private func hide(_ item: NSMenuItem) {
+    if let key = item.representedObject as? String { toggle(key) }
+  }
+
+  func load(_ url: URL, navigation: WKNavigationDelegate) {
+    close()
+    self.navigation = navigation
+    // Les fenêtres chargent la même page, sans le code : lui seul donne accès au desk.
+    var bare = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    bare?.fragment = nil
+    page = bare?.url
+    let hub = WKWebView(frame: .zero, configuration: makeConfiguration())
+    hub.navigationDelegate = navigation
+    hub.load(URLRequest(url: url))
+    self.hub = hub
+  }
+
+  func close() {
+    hub?.configuration.userContentController.removeScriptMessageHandler(forName: "companions")
+    hub = nil
+    shown.values.forEach { $0.close() }
+    shown = [:]
+    all = []
+  }
+
+  private func makeConfiguration() -> WKWebViewConfiguration {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.userContentController.add(self, name: "companions")
+    // Des vues souvent jugées inactives : l'animation et le suivi doivent continuer.
+    configuration.preferences.inactiveSchedulingPolicy = .none
+    return configuration
+  }
+
+  /// Là où chacun a été posé, sinon la première place libre en bas à droite.
+  private func origin(for key: String) -> NSPoint {
+    let saved = UserDefaults.standard.dictionary(forKey: placesKey) as? [String: String]
+    if let text = saved?[key] {
+      let point = NSPointFromString(text)
+      // Un écran débranché ne doit pas l'emporter.
+      if NSScreen.screens.contains(where: { $0.visibleFrame.insetBy(dx: -40, dy: -40).contains(point) }) { return point }
+    }
+    let screen = NSScreen.main?.visibleFrame ?? .zero
+    var point = NSPoint(x: screen.maxX - 148, y: screen.minY + 12)
+    while point.x - 140 > screen.minX,
+          shown.values.contains(where: { $0.window.isVisible && $0.window.frame.intersects(NSRect(x: point.x, y: point.y, width: 132, height: 100)) }) {
+      point.x -= 140
+    }
+    return point
+  }
+
+  private func remember(_ companion: Companion) {
+    var saved = UserDefaults.standard.dictionary(forKey: placesKey) as? [String: String] ?? [:]
+    saved[companion.key] = NSStringFromPoint(companion.window.frame.origin)
+    UserDefaults.standard.set(saved, forKey: placesKey)
+  }
+
+  private func apply(_ cards: [[String: Any]]) {
+    guard let page, let navigation else { return }
+    let keys = Set(cards.compactMap { $0["key"] as? String })
+    for (key, companion) in shown where !keys.contains(key) {
+      companion.close()
+      shown[key] = nil
+    }
+    for card in cards {
+      guard let key = card["key"] as? String else { continue }
+      let companion = shown[key] ?? Companion(configuration: makeConfiguration(), navigation: navigation, page: page)
+      companion.key = key
+      companion.card = card
+      shown[key] = companion
+      companion.update()
+    }
+  }
+
+  func userContentController(_ controller: WKUserContentController, didReceive script: WKScriptMessage) {
+    guard let message = script.body as? [String: Any] else { return }
+    if script.webView === hub {
+      if message["ready"] != nil { sendHidden() }
+      if let list = message["all"] as? [[String: Any]] {
+        all = list.compactMap { item in
+          guard let key = item["key"] as? String, let name = item["name"] as? String else { return nil }
+          let tool = ["codex": "Codex", "cursor": "Cursor"][item["tool"] as? String ?? ""] ?? "Claude"
+          return (key, "\(name) · \(tool)")
+        }
+      }
+      if let cards = message["cards"] as? [[String: Any]] { apply(cards) }
+      return
+    }
+    guard let companion = shown.values.first(where: { $0.web === script.webView }) else { return }
+    let window = companion.window
+    if message["ready"] != nil {
+      companion.ready = true
+      companion.update()
+    }
+    if let size = message["size"] as? [Double], size.count == 2 {
+      // Le bas ne bouge pas : la bulle pousse vers le haut.
+      let corner = window.isVisible ? window.frame.origin : origin(for: companion.key)
+      window.setFrame(NSRect(x: corner.x, y: corner.y, width: size[0], height: size[1]), display: true)
+      window.orderFrontRegardless()
+    }
+    if let move = message["move"] as? [Double], move.count == 2 {
+      // La page compte vers le bas, l'écran du Mac vers le haut.
+      window.setFrameOrigin(NSPoint(x: window.frame.minX + move[0], y: window.frame.minY - move[1]))
+      remember(companion)
+    }
+    if let id = message["open"] as? String { onOpen?(id) }
+    if message["menu"] != nil {
+      let menu = NSMenu()
+      let item = menu.addItem(withTitle: "Masquer ce compagnon", action: #selector(hide(_:)), keyEquivalent: "")
+      item.target = self
+      item.representedObject = companion.key
+      menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+  }
+}
+
 final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSWindowDelegate {
   var onCount: ((Int) -> Void)?
   var onPin: ((Bool) -> Void)?
   var onWindow: (() -> Void)?
+  var onShow: (() -> Void)?
   private let desk = Desk()
   private var web: WKWebView!
   private let status = NSTextField(labelWithString: "Démarrage…")
@@ -98,11 +283,42 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
   private var retry: NSButton!
   private var pin: NSButton!
   private var wantsWindow = false
+  private var wantsCompanions = false
+  // Une seule demande de lien à la fois : deux lignes envoyées d'affilée n'en donneraient qu'un.
+  private var asking = false
+  let companions = Companions()
   private var window: NSWindow?
   // La grille seule, puis la place du panneau de détail quand il est ouvert (460 dans style.css).
   private let gridWidth: CGFloat = 592
   private let panelWidth: CGFloat = 460
   private var grown: CGFloat = 0
+
+  /// Affichés tant qu'on ne les a pas masqués depuis le menu du clic droit.
+  var companionsEnabled: Bool { !UserDefaults.standard.bool(forKey: "companionsHidden") }
+
+  func setCompanions(_ enabled: Bool) {
+    UserDefaults.standard.set(!enabled, forKey: "companionsHidden")
+    wantsCompanions = enabled && desk.isRunning
+    if wantsCompanions { requestLink() } else { companions.close() }
+  }
+
+  private func requestLink() {
+    if asking { return }
+    asking = true
+    desk.askLink()
+  }
+
+  private func openCompanion(_ id: String) {
+    let big = window?.contentView as? WKWebView
+    if let window {
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+    } else {
+      onShow?()
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: [id]) else { return }
+    (big ?? web).evaluateJavaScript("window.deskOpen?.(\(String(decoding: data, as: UTF8.self))[0])")
+  }
 
   /// Le popup et la grande fenêtre partagent les mêmes règles.
   private func makeWebView() -> WKWebView {
@@ -154,6 +370,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     view = root
     preferredContentSize = root.frame.size
 
+    companions.onOpen = { [weak self] id in self?.openCompanion(id) }
     desk.onLink = { [weak self] url in self?.open(url) }
     desk.onStop = { [weak self] text in self?.showStopped(text) }
     restart()
@@ -167,18 +384,30 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     // Un nouveau desk a un nouveau jeton : l'ancienne fenêtre ne pourrait plus agir.
     window?.close()
     wantsWindow = false
+    wantsCompanions = false
+    asking = false
+    companions.close()
     desk.stop()
     desk.start()
   }
 
   private func open(_ url: URL) {
+    asking = false
     if wantsWindow {
       wantsWindow = false
       showWindow(url)
+    } else if wantsCompanions {
+      wantsCompanions = false
+      var page = URLComponents(url: url, resolvingAgainstBaseURL: false)
+      page?.path = "/companions.html"
+      if let address = page?.url { companions.load(address, navigation: self) }
     } else {
       showStatus("●", .systemGreen, "desk actif")
       web.load(URLRequest(url: url))
+      wantsCompanions = companionsEnabled
     }
+    // Chaque page a son lien : on les demande l'un après l'autre.
+    if wantsWindow || wantsCompanions { requestLink() }
   }
 
   /// Seule la pastille prend la couleur : le texte reste discret, l'état se voit d'un coup d'œil.
@@ -190,6 +419,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
   }
 
   private func showStopped(_ text: String) {
+    companions.close()
     showStatus("○", .systemRed, "desk arrêté")
     message.stringValue = text.contains("déjà pris")
       ? "Un desk tourne déjà dans un terminal.\nArrête-le (Ctrl+C), puis clique sur Réessayer."
@@ -208,7 +438,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     } else if desk.isRunning {
       // Chaque page a son lien à usage unique : on en demande un nouveau au desk.
       wantsWindow = true
-      desk.askLink()
+      requestLink()
     }
   }
 
@@ -359,6 +589,7 @@ final class App: NSObject, NSApplicationDelegate {
       self?.item.button?.image = deskIcon(alert: count > 0)
       self?.item.button?.title = count > 0 ? " \(count)" : ""
     }
+    panel.onShow = { [weak self] in self?.showDesk() }
     panel.onWindow = { [weak self] in self?.popover.performClose(nil) }
     panel.onPin = { [weak self] pinned in self?.popover.behavior = pinned ? .applicationDefined : .transient }
     // Le desk démarre tout de suite, sans attendre le premier clic.
@@ -386,6 +617,7 @@ final class App: NSObject, NSApplicationDelegate {
     add("Afficher le desk", #selector(showDesk))
     add("Garder le desk au premier plan", #selector(toggleKeepOnTop), checked: panel.isPinned)
     add("Ouvrir en grand", #selector(openFull))
+    addCompanionsMenu(to: menu)
     menu.addItem(.separator())
     let login = menu.addItem(withTitle: "Lancer à l’ouverture de session", action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
@@ -425,6 +657,39 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   @objc private func openFull() { panel.openFull() }
+
+  /// Tout masquer, ou choisir un par un.
+  private func addCompanionsMenu(to menu: NSMenu) {
+    let submenu = NSMenu()
+    func add(_ title: String, _ action: Selector, checked: Bool = false) -> NSMenuItem {
+      let entry = submenu.addItem(withTitle: title, action: action, keyEquivalent: "")
+      entry.target = self
+      entry.state = checked ? .on : .off
+      return entry
+    }
+    _ = add("Afficher les compagnons", #selector(toggleCompanions), checked: panel.companionsEnabled)
+    let hidden = panel.companions.hidden
+    if panel.companionsEnabled && !panel.companions.all.isEmpty {
+      submenu.addItem(.separator())
+      for agent in panel.companions.all {
+        add(agent.label, #selector(toggleCompanion(_:)), checked: !hidden.contains(agent.key)).representedObject = agent.key
+      }
+    }
+    // Un masqué dont la session est fermée n'est plus dans la liste : ceci le retrouve.
+    if !hidden.isEmpty {
+      submenu.addItem(.separator())
+      _ = add("Tout réafficher", #selector(showAllCompanions))
+    }
+    menu.addItem(withTitle: "Compagnons sur le bureau", action: nil, keyEquivalent: "").submenu = submenu
+  }
+
+  @objc private func toggleCompanions() { panel.setCompanions(!panel.companionsEnabled) }
+
+  @objc private func toggleCompanion(_ item: NSMenuItem) {
+    if let key = item.representedObject as? String { panel.companions.toggle(key) }
+  }
+
+  @objc private func showAllCompanions() { panel.companions.setHidden([]) }
 
   func applicationWillTerminate(_ notification: Notification) { panel.shutDown() }
 }

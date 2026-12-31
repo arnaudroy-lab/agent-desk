@@ -666,6 +666,20 @@ function close() {
   render();
 }
 
+// L'app Mac appelle ceci quand on clique sur un compagnon du bureau.
+window.deskOpen = (id) => {
+  const agent = agents.find((a) => a.id === id);
+  if (!agent) return;
+  selected = id;
+  // La tuile doit être sous la fiche : sa page, et la vue complète.
+  view = 'all';
+  page = Array.from({ length: pageCount(agents) }, (_, i) => i).find((i) => cells(agents, i).some((a) => a?.id === id)) ?? 0;
+  team.close();
+  closeConfig();
+  arm();
+  render();
+};
+
 // Parcourt les agents dans l'ordre affiché sur la grille.
 function selectNext(step) {
   const order = view === 'need'

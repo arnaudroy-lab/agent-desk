@@ -27,3 +27,43 @@ export const pageCount = (agents) => Math.max(1, ...positions(agents).map(([slot
 export const waitingPages = (agents) => new Set(positions(agents)
   .filter(([, agent]) => agent.requests.length || agent.status === 'waiting')
   .map(([slot]) => Math.floor(slot / PAGE_SIZE)));
+
+// Sur le bureau : les plus urgents gagnent une place, mais chacun reste à la sienne, dans l'ordre de la grille.
+export function companions(agents, max = 5) {
+  const urgency = (a) => (a.requests.length || a.status === 'waiting' ? 0 : a.status === 'working' || a.status === 'stopping' ? 1 : a.unseen ? 2 : 3);
+  const ordered = positions(agents.filter((a) => a.status !== 'ended')).sort(([a], [b]) => a - b).map(([, agent]) => agent);
+  const kept = new Set([...ordered].sort((a, b) => urgency(a) - urgency(b)).slice(0, max));
+  return { shown: ordered.filter((a) => kept.has(a)), more: ordered.length - kept.size };
+}
+
+// La bulle reste vide tant que l'agent n'a rien à dire : un bureau calme.
+export function bubbleText(agent) {
+  const request = agent.requests[0];
+  if (request?.kind === 'permission') return `Autoriser ${request.toolInput.command ?? request.toolInput.file_path ?? request.toolName} ?`;
+  if (request?.kind === 'question') return request.toolInput.questions[0]?.question ?? 'J’ai une question.';
+  if (request) return 'J’ai fini, à toi.';
+  if (agent.status === 'waiting') return 'Je t’attends.';
+  return agent.unseen ? 'Terminé !' : '';
+}
+
+// Ce qu'il faut aux fenêtres des compagnons et à leur menu. La clé, liée au dossier, leur rend
+// leur place et leur masquage à la session suivante.
+export function companionCards(agents, hidden = new Set()) {
+  const seen = new Map();
+  const keys = new Map();
+  const alive = positions(agents.filter((a) => a.status !== 'ended')).sort(([a], [b]) => a - b).map(([, agent]) => agent);
+  for (const a of alive) {
+    const rank = seen.get(a.cwd) ?? 0;
+    seen.set(a.cwd, rank + 1);
+    keys.set(a, `${a.cwd}#${rank}`);
+  }
+  // Les masqués sortent avant le tri : ils ne prennent aucune des cinq places.
+  const { shown, more } = companions(alive.filter((a) => !hidden.has(keys.get(a))));
+  return {
+    cards: shown.map((a, index) => ({
+      key: keys.get(a), id: a.id, name: a.name, status: a.status, mood: a.mood ?? null,
+      stage: a.pet?.stage ?? 'curious', tool: a.tool ?? null, said: bubbleText(a), more: index ? 0 : more,
+    })),
+    all: alive.map((a) => ({ key: keys.get(a), name: a.name, tool: a.tool ?? null })),
+  };
+}

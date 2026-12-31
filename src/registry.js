@@ -166,7 +166,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     },
 
     // Ni Codex ni Cursor n'annoncent sûrement leur fermeture : un long silence au repos en tient lieu.
-    expire(idleMs = 30 * 60000) {
+    expire(idleMs = 4 * 60 * 60000) {
       let changed = false;
       for (const agent of agents.values()) {
         const silent = agent.tool !== 'claude' && agent.status === 'idle' && now() - agent.updatedAt > idleMs;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, pageCount, needsYou, waitingPages } from '../public/grid.js';
+import { cells, pageCount, needsYou, waitingPages, companions, bubbleText, companionCards } from '../public/grid.js';
 
 const agent = (id, slot, status = 'idle', requests = []) => ({ id, slot, status, requests });
 
@@ -25,4 +25,53 @@ test('« besoin de toi » et pages à signaler', () => {
   assert.ok(needsYou(agent('a', 0, 'permission', [{ id: 1 }])));
   assert.ok(!needsYou(agent('a', 0, 'idle')));
   assert.deepEqual([...waitingPages([agent('a', 0, 'working'), agent('b', 20, 'question', [{ id: 1 }])])], [1]);
+});
+
+test('les compagnons : cinq au plus, ceux qui attendent d’abord, sans les sessions terminées', () => {
+  const list = [
+    agent('repos', 0, 'idle'), agent('fini', 1, 'ended'), agent('travail', 2, 'working'),
+    agent('demande', 3, 'permission', [{ id: 1, kind: 'permission' }]), agent('b', 4, 'idle'), agent('c', 5, 'idle'), agent('d', 6, 'idle'),
+  ];
+  const { shown, more } = companions(list);
+  // Les places à l'écran suivent l'ordre de la grille, pas l'urgence : personne ne saute de place.
+  assert.deepEqual(shown.map((a) => a.id), ['repos', 'travail', 'demande', 'b', 'c']);
+  assert.equal(more, 1);
+});
+
+test('la bulle n’apparaît que si l’agent a quelque chose à te dire', () => {
+  assert.equal(bubbleText(agent('a', 0, 'working')), '');
+  assert.equal(bubbleText(agent('a', 0, 'idle')), '');
+  assert.equal(bubbleText(agent('a', 0, 'permission', [{ kind: 'permission', toolName: 'Bash', toolInput: { command: 'npm test' } }])), 'Autoriser npm test ?');
+  assert.equal(bubbleText(agent('a', 0, 'permission', [{ kind: 'permission', toolName: 'WebSearch', toolInput: {} }])), 'Autoriser WebSearch ?');
+  assert.equal(bubbleText(agent('a', 0, 'question', [{ kind: 'question', toolInput: { questions: [{ question: 'Quelle base ?' }] } }])), 'Quelle base ?');
+  assert.equal(bubbleText(agent('a', 0, 'reply', [{ kind: 'reply' }])), 'J’ai fini, à toi.');
+  assert.equal(bubbleText(agent('a', 0, 'waiting')), 'Je t’attends.');
+  assert.equal(bubbleText({ ...agent('a', 0, 'idle'), unseen: true }), 'Terminé !');
+});
+
+test('chaque compagnon a sa carte, avec une clé qui retient sa place d’une session à l’autre', () => {
+  const list = [
+    { ...agent('x1', 0, 'working'), name: 'site', cwd: '/p/site', tool: 'codex', pet: { stage: 'devops' }, mood: 'edit' },
+    { ...agent('x2', 1, 'idle'), name: 'site bis', cwd: '/p/site' },
+  ];
+  const { cards } = companionCards(list);
+  // La clé vient du dossier et non de la session, qui change à chaque lancement.
+  assert.deepEqual(cards.map((c) => c.key), ['/p/site#0', '/p/site#1']);
+  assert.deepEqual(cards[0], { key: '/p/site#0', id: 'x1', name: 'site', status: 'working', mood: 'edit', stage: 'devops', tool: 'codex', said: '', more: 0 });
+  assert.equal(cards[1].stage, 'curious');
+  const many = Array.from({ length: 7 }, (_, i) => ({ ...agent(`a${i}`, i, 'idle'), name: `n${i}`, cwd: `/p/${i}` }));
+  // Les agents sans fenêtre sont annoncés une seule fois.
+  assert.deepEqual(companionCards(many).cards.map((c) => c.more), [2, 0, 0, 0, 0]);
+});
+
+test('un compagnon masqué laisse sa place au suivant et reste dans la liste du menu', () => {
+  const many = Array.from({ length: 6 }, (_, i) => ({ ...agent(`a${i}`, i, 'idle'), name: `n${i}`, cwd: `/p/${i}`, tool: i ? undefined : 'cursor' }));
+  const { cards, all } = companionCards(many, new Set(['/p/0#0']));
+  assert.deepEqual(cards.map((c) => c.id), ['a1', 'a2', 'a3', 'a4', 'a5']);
+  assert.equal(cards[0].more, 0);
+  assert.equal(all.length, 6);
+  assert.deepEqual(all[0], { key: '/p/0#0', name: 'n0', tool: 'cursor' });
+  // Masquer le premier d'un dossier ne donne pas sa clé au second.
+  const twins = [{ ...agent('x', 0, 'idle'), name: 'x', cwd: '/p' }, { ...agent('y', 1, 'idle'), name: 'y', cwd: '/p' }];
+  assert.deepEqual(companionCards(twins, new Set(['/p#0'])).cards.map((c) => c.key), ['/p#1']);
 });

@@ -19,6 +19,9 @@ const FILES = {
   '/text.js': ['text.js', 'text/javascript'],
   '/grid.js': ['grid.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
+  '/companions.html': ['companions.html', 'text/html'],
+  '/companions.js': ['companions.js', 'text/javascript'],
+  '/companions.css': ['companions.css', 'text/css'],
   ...Object.fromEntries([...STAGES.flatMap((stage) => [imagePath(stage), ...framePaths(stage)]), ...toolPaths()]
     .map((path) => [path, [path.slice(1), 'image/png']])),
 };
