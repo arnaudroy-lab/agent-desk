@@ -1,4 +1,6 @@
-![Agent Desk : suivre ses agents devient un jeu. Les grades du héros, les personnages de Claude, Codex et Cursor, les robots des sous-agents et la fiche d’une demande d’autorisation](docs/images/banniere.webp)
+<p align="center">
+  <img src="docs/images/banniere.webp" width="640" alt="Agent Desk : suivre ses agents devient un jeu. Les grades du héros, la fiche d’une demande d’autorisation sur un ordinateur portable, les personnages de Claude, Codex et Cursor et les robots des sous-agents">
+</p>
 
 # Agent Desk
 
