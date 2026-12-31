@@ -200,6 +200,17 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       emit();
     },
 
+    // Les quêtes d'avant le redémarrage reprennent leur place devant celles de cette fois-ci.
+    restoreQuests(id, saved) {
+      const agent = agents.get(id);
+      if (!agent) return;
+      const known = new Set(agent.quests.map((quest) => quest.startedAt));
+      const missing = saved.filter((quest) => !known.has(quest.startedAt));
+      if (!missing.length) return;
+      agent.quests = [...missing, ...agent.quests].sort((a, b) => a.startedAt - b.startedAt).slice(-QUESTS_MAX);
+      emit();
+    },
+
     takeDeeds(id) {
       const agent = agents.get(id);
       const deeds = agent?.deeds ?? {};

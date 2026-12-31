@@ -67,7 +67,7 @@ La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temp
 
 La fiche d’un agent montre ce que son héros a fait : **Exploration** (lectures, recherches), **Forge** (modifications), **Combat** (commandes) et **Commandement** (sous-agents). La plus forte donne sa classe : Éclaireur, Forgeron, Guerrier ou Capitaine. Sept trophées se gagnent, et chaque message envoyé devient une quête, avec sa durée et son équipe.
 
-Les compteurs sont enregistrés par session dans `~/.agent-desk/pets.json`. Les titres des quêtes, eux, restent en mémoire : ils disparaissent quand le desk s’arrête.
+Les compteurs et le journal sont enregistrés par session dans `~/.agent-desk/pets.json`, lisible par ton compte seulement. De chaque message, le journal garde la première ligne, 60 caractères au plus : n’y commence pas par un secret. Seuls les 100 journaux les plus récents sont conservés, et une quête encore en cours à l’arrêt du desk n’est pas gardée.
 
 ### Compagnons sur le bureau
 
@@ -102,7 +102,7 @@ node bin/agent-desk.js install cursor
 
 ## Niveaux
 
-Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de sortie de la session (hors cache) : niveau 2 à 62 500 tokens, puis chaque seuil vaut 1,25 fois le précédent (niveau 10 vers 373 000). Le personnage change de grade : Curieux, Apprenti (niveau 5), Développeur (10), Administrateur (15), DevOps (20), Architecte IT (25), Expert Sécurité (30), Maître Tech (40, environ 300 millions de tokens). Une pastille de couleur distingue les projets. Quand un agent travaille, le personnage tape au clavier (quatre poses par grade : `nom.png`, `nom-a.png`, `nom-b.png`, `nom-c.png`, de même taille). Les images sont dans `public/heroes/`. Seuls les compteurs, niveaux et places sont enregistrés, dans `~/.agent-desk/pets.json`.
+Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de sortie de la session (hors cache) : niveau 2 à 62 500 tokens, puis chaque seuil vaut 1,25 fois le précédent (niveau 10 vers 373 000). Le personnage change de grade : Curieux, Apprenti (niveau 5), Développeur (10), Administrateur (15), DevOps (20), Architecte IT (25), Expert Sécurité (30), Maître Tech (40, environ 300 millions de tokens). Une pastille de couleur distingue les projets. Quand un agent travaille, le personnage tape au clavier (quatre poses par grade : `nom.png`, `nom-a.png`, `nom-b.png`, `nom-c.png`, de même taille). Les images sont dans `public/heroes/`. Les compteurs, niveaux, places et le journal des quêtes sont enregistrés dans `~/.agent-desk/pets.json`.
 
 ## Comportement
 

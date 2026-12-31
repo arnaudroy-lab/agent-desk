@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRegistry } from '../src/registry.js';
 import { createPetStore } from '../src/pets.js';
+import { refresh } from '../src/tracker.js';
 import { classOf, trophiesFor, TROPHIES } from '../public/saga.js';
 
 const hook = (registry, hook_event_name, more = {}) => registry.applyHook({ session_id: 's', cwd: '/p', hook_event_name, ...more });
@@ -72,4 +73,31 @@ test('la classe suit la caractéristique dominante, et les trophées se gagnent'
   assert.deepEqual(trophiesFor({}), []);
   assert.deepEqual(trophiesFor({ quests: 1, forge: 100, squad: 3 }).map((t) => t.id), ['first-quest', 'forge', 'squad']);
   assert.equal(TROPHIES.length, 7);
+});
+
+test('le journal survit au redémarrage, sans la quête restée ouverte', async () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'desk-journal-')), 'pets.json');
+  const reader = { read: async () => ({ tokens: 0, context: 0 }) };
+  let time = 1000;
+  const before = createRegistry({ now: () => time++ });
+  const store = createPetStore({ path });
+  hook(before, 'UserPromptSubmit', { prompt: 'Corrige le panier' });
+  hook(before, 'Stop');
+  hook(before, 'UserPromptSubmit', { prompt: 'Encore ouverte' });
+  await refresh(before, reader, store);
+
+  const after = createRegistry({ now: () => 9000 });
+  const reloaded = createPetStore({ path });
+  hook(after, 'UserPromptSubmit', { prompt: 'Nouvelle demande' });
+  await refresh(after, reader, reloaded);
+  await refresh(after, reader, reloaded);
+  assert.deepEqual(after.get('s').quests.map((q) => q.title), ['Corrige le panier', 'Nouvelle demande']);
+});
+
+test('seuls les journaux les plus récents sont gardés', () => {
+  const store = createPetStore({ path: join(mkdtempSync(join(tmpdir(), 'desk-prune-')), 'pets.json') });
+  const quest = (at) => [{ title: 't', startedAt: at, endedAt: at + 1, team: 0, done: true }];
+  for (let i = 0; i < 101; i++) store.keepQuests(`s${i}`, quest(i));
+  assert.deepEqual(store.quests('s0'), []);
+  assert.equal(store.quests('s100').length, 1);
 });

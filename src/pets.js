@@ -23,7 +23,8 @@ function load(path) {
   }
 }
 
-// Seuls des compteurs et des places sont enregistrés, jamais le contenu des sessions.
+// Des compteurs, des places et le journal des quêtes : de chaque message, seulement le titre.
+const JOURNALS_MAX = 100;
 export function createPetStore({ path, levels = () => undefined }) {
   const pets = new Map(Object.entries(load(path)));
   let dirty = false;
@@ -60,6 +61,18 @@ export function createPetStore({ path, levels = () => undefined }) {
         }
       }
       return { ...entry.saga };
+    },
+
+    quests: (id) => pets.get(id)?.quests ?? [],
+
+    keepQuests(id, quests) {
+      if (!quests.length || JSON.stringify(quests) === JSON.stringify(pet(id).quests)) return;
+      pet(id).quests = quests;
+      dirty = true;
+      // Les vieux journaux s'effacent : le fichier ne doit pas garder les messages indéfiniment.
+      const held = [...pets.values()].filter((entry) => entry.quests);
+      held.sort((a, b) => b.quests.at(-1).startedAt - a.quests.at(-1).startedAt);
+      for (const entry of held.slice(JOURNALS_MAX)) delete entry.quests;
     },
 
     // L'ordre est décidé par l'appelant : les places se suivent, sans trou.

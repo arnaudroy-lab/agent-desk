@@ -11,6 +11,9 @@ export async function refresh(registry, reader, store) {
   const slots = store.place(agents.map((agent) => agent.id));
   for (const { id, tool } of agents) {
     const saga = store.record(id, registry.takeDeeds(id));
+    registry.restoreQuests(id, store.quests(id));
+    // Une quête encore ouverte n'est pas gardée : après un redémarrage, sa fin passerait peut-être inaperçue.
+    store.keepQuests(id, registry.get(id)?.quests.filter((quest) => quest.endedAt !== null) ?? []);
     // Codex et Cursor : pas de journal à lire, leurs compteurs arrivent par les hooks.
     if (tool && tool !== 'claude') {
       registry.annotate(id, { pet: store.add(id, registry.takeTokens(id), tool), saga, slot: slots[id] });
