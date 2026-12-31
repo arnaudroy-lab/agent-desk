@@ -16,6 +16,7 @@ import { createSettings } from '../src/settings.js';
 import { startBoard, isBoardPath, createBoardLink, startLink, newRun } from '../src/board.js';
 import { createPanel, isPanelPath } from '../src/panel.js';
 import { TOOLS, addToolHooks, removeToolHooks } from '../src/install-tools.js';
+import { createHookManager } from '../src/hook-manager.js';
 
 // Un autre port sert aux essais : les hooks installés, eux, visent toujours 4517.
 const PORT = Number(process.env.AGENT_DESK_PORT ?? 4517);
@@ -31,14 +32,16 @@ async function start() {
   const token = randomBytes(24).toString('base64url');
   const registry = createRegistry();
   const settings = createSettings({ path: DESK_SETTINGS });
-  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings });
+  const paths = { claude: SETTINGS, ...Object.fromEntries(Object.entries(TOOLS).map(([tool, { path }]) => [tool, path])) };
+  const hooks = createHookManager({ paths, url: HOOK_URL, node: process.execPath, relay: RELAY });
+  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {
     const panel = createPanel({ run: newRun(), snapshot: server.snapshot, handler: server.handler, controls: server.controls, holdSeconds: () => settings.holdSeconds });
     startLink(createBoardLink({ path: settings.panel, render: panel.frame, onCommand: panel.command, onSent: panel.sent }));
   }
   startPolling(registry);
-  startTracker(registry, createUsageReader({ root: join(CLAUDE_DIR, 'projects') }), createPetStore({ path: PETS, levels: () => settings.levels }));
+  startTracker(registry, createUsageReader({ root: join(CLAUDE_DIR, 'projects') }), createPetStore({ path: PETS, levels: (tool) => settings.levels[tool] }));
   const printLink = () => console.log(`Agent Desk : ${server.url}/#code=${server.createCode()}`);
   printLink();
   console.log('Lien à usage unique, valable 10 minutes. Entrée : nouveau lien. Ctrl+C : arrêter.');

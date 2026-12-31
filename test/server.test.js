@@ -188,3 +188,15 @@ test('le réglage de l’attente passe par la page et s’applique au Stop suiva
   await call(port, '/api/settings', { headers: auth, body: { holdSeconds: 0 } });
   assert.deepEqual(JSON.parse((await hook).body), {});
 });
+
+test('les hooks se consultent et se posent avec le jeton du desk seulement', async (t) => {
+  const calls = [];
+  const hooks = { list: async () => [{ tool: 'codex', state: 'absent' }], set: async (tool, action) => (calls.push([tool, action]), { ok: true }) };
+  const { server } = await setup(t, { hooks });
+  const ask = (body, headers = auth) => fetch(`${server.url}/api/hooks`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  assert.equal((await ask({}, {})).status, 401);
+  assert.deepEqual(await (await ask({})).json(), { ok: true, hooks: [{ tool: 'codex', state: 'absent' }] });
+  assert.equal(calls.length, 0);
+  assert.equal((await (await ask({ tool: 'codex', action: 'install' })).json()).ok, true);
+  assert.deepEqual(calls, [['codex', 'install']]);
+});

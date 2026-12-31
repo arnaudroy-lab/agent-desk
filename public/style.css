@@ -172,3 +172,12 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 #config .hero canvas { width: 72px; height: 72px; grid-row: span 2; align-self: center; }
 #config .hero p { grid-column: 2 / -1; margin: 6px 0 0; font-size: 11px; }
 #config .bar .stop { font-size: 12px; }
+#config .tabs { display: flex; flex-wrap: wrap; margin-top: 8px; }
+#config .tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#config .hook { border-top: 1px solid #252b37; padding: 12px 0; overflow-wrap: anywhere; }
+#config .hook-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#config .hook-head strong { flex: 0 0 64px; }
+#config .hook-head button { margin: 0; }
+.hook-state { flex: 1; color: #8b93a1; }
+.hook-state.installed { color: #3fbf6f; }
+.hook-state.outdated, .hook-state.unreadable { color: #f0953c; }

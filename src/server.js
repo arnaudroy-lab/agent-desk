@@ -54,7 +54,7 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, now = Date.now }) {
   const viewers = new Set();
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
@@ -110,9 +110,15 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     '/api/message': (body) => ({ ok: handler.message(body.sessionId, body.text) }),
     '/api/settings': async (body) => ({ ok: await setHold(body.holdSeconds) }),
     '/api/levels': async (body) => {
-      const ok = await settings.setLevels(body.levels);
+      const ok = await settings.setLevels(body.tool, body.levels);
       if (ok) broadcast();
       return { ok };
+    },
+    // Sans action : simple consultation. La liste revient toujours à jour avec la réponse.
+    '/api/hooks': async (body) => {
+      if (!hooks) return { ok: false };
+      const result = body.action ? await hooks.set(body.tool, body.action) : { ok: true };
+      return { ...result, hooks: await hooks.list() };
     },
     '/api/stop': (body) => {
       if (!registry.get(body.sessionId)) return { ok: false };

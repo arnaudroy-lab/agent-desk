@@ -12,7 +12,7 @@ export async function refresh(registry, reader, store) {
   for (const { id, tool } of agents) {
     // Codex et Cursor : pas de journal à lire, leurs compteurs arrivent par les hooks.
     if (tool && tool !== 'claude') {
-      registry.annotate(id, { pet: store.add(id, registry.takeTokens(id)), slot: slots[id] });
+      registry.annotate(id, { pet: store.add(id, registry.takeTokens(id), tool), slot: slots[id] });
       continue;
     }
     const { tokens, context, detail, reply } = await reader.read(id);

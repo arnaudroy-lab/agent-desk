@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_LEVELS, checkLevels, threshold, progressFor } from '../public/levels.js';
+import { createPetStore } from '../src/pets.js';
 import { createSettings } from '../src/settings.js';
 
 const custom = () => {
@@ -34,14 +35,30 @@ test('des réglages incohérents sont refusés', () => {
   for (const value of [...bad, swapped, unnamed, late]) assert.equal(checkLevels(value), null);
 });
 
-test('les niveaux réglés survivent au redémarrage, et se remettent à l’origine', async () => {
+test('chaque outil a son barème, qui survit au redémarrage et se remet à l’origine', async () => {
   const path = join(mkdtempSync(join(tmpdir(), 'desk-levels-')), 'desk.json');
   const settings = createSettings({ path });
-  assert.deepEqual(settings.levels, DEFAULT_LEVELS);
-  assert.equal(await settings.setLevels({ step: 9 }), false);
-  assert.equal(await settings.setLevels(custom()), true);
+  assert.deepEqual(settings.levels, { claude: DEFAULT_LEVELS, codex: DEFAULT_LEVELS, cursor: DEFAULT_LEVELS });
+  assert.equal(await settings.setLevels('codex', { step: 9 }), false);
+  assert.equal(await settings.setLevels('antigravity', custom()), false);
+  assert.equal(await settings.setLevels('codex', custom()), true);
   await settings.setHold(30);
-  assert.deepEqual(createSettings({ path }).levels, custom());
-  assert.equal(await settings.setLevels(null), true);
-  assert.deepEqual(createSettings({ path }).levels, DEFAULT_LEVELS);
+  const saved = createSettings({ path }).levels;
+  assert.deepEqual(saved.codex, custom());
+  assert.deepEqual(saved.claude, DEFAULT_LEVELS);
+  assert.equal(await settings.setLevels('codex', null), true);
+  assert.deepEqual(createSettings({ path }).levels.codex, DEFAULT_LEVELS);
+});
+
+test('l’ancien barème unique est repris pour les trois outils', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'desk-levels-')), 'desk.json');
+  writeFileSync(path, JSON.stringify({ holdSeconds: 0, levels: custom() }));
+  assert.deepEqual(createSettings({ path }).levels, { claude: custom(), codex: custom(), cursor: custom() });
+});
+
+test('le niveau d’un agent suit le barème de son outil', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'desk-levels-')), 'pets.json');
+  const store = createPetStore({ path, levels: (tool) => (tool === 'codex' ? custom() : DEFAULT_LEVELS) });
+  assert.equal(store.update('a', 10000).level, 1);
+  assert.equal(store.add('b', 10000, 'codex').level, 2);
 });

@@ -5,6 +5,8 @@ export const DEFAULT_LEVELS = {
   stages: [[1, 'Curieux'], [5, 'Apprenti'], [10, 'Développeur'], [15, 'Administrateur'], [20, 'DevOps'], [25, 'Architecte IT'], [30, 'Expert Sécurité'], [40, 'Maître Tech']]
     .map(([level, name]) => ({ level, name })),
 };
+// Chaque outil suivi a son propre barème.
+export const LEVEL_TOOLS = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' };
 // Dans le même ordre que les images de heroes/.
 export const STAGE_KEYS = ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master'];
 

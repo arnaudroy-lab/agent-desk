@@ -1,5 +1,5 @@
 import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } from './sprite.js';
-import { DEFAULT_LEVELS, checkLevels, threshold } from './levels.js';
+import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js';
 import { cells, pageCount, needsYou, waitingPages } from './grid.js';
 import { visible } from './text.js';
 
@@ -16,7 +16,8 @@ let agents = [];
 let view = 'all';
 let page = 0;
 let selected = null;
-let levels = DEFAULT_LEVELS;
+// Un barème par outil ; le desk envoie les valeurs réglées.
+let levels = Object.fromEntries(Object.keys(LEVEL_TOOLS).map((tool) => [tool, DEFAULT_LEVELS]));
 let frame = 0;
 // Un clic sur « Autoriser » juste après un changement de contenu viserait peut-être une autre commande.
 let armedAt = 0;
@@ -137,7 +138,7 @@ const spriteOptions = (agent) => ({ stage: stageOf(agent), mood: agent.mood, too
 // Dans quel outil répondre ; Claude est le cas courant.
 const appOf = (agent) => TOOL_LABELS[agent?.tool] ?? 'Claude';
 const levelLabel = (agent) => `Niv. ${agent.pet?.level ?? 1}`;
-const gradeLabel = (agent) => `${levels.stages[STAGES.indexOf(stageOf(agent))]?.name} ${'★'.repeat(STARS[stageOf(agent)])}`;
+const gradeLabel = (agent) => `${(levels[agent.tool] ?? levels.claude).stages[STAGES.indexOf(stageOf(agent))]?.name} ${'★'.repeat(STARS[stageOf(agent)])}`;
 const thousands = (n) => `${(n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k`;
 const activityLabel = (agent) => {
   const mood = agent.status === 'working' || (agent.status === 'idle' && agent.mood === 'done') ? MOODS[agent.mood] : null;
@@ -480,71 +481,182 @@ const closeConfig = () => {
   configBox.replaceChildren();
 };
 
-function openConfig() {
-  if (!configBox.hidden) return closeConfig();
-  close();
-  // Même construction que la fiche d'un agent : titre, sections, barre du bas toujours en vue.
-  const form = el('form', null, '', 'card');
-  const head = el('div', form, '', 'config-head');
-  el('h2', head, 'Niveaux et héros');
-  el('p', head, 'Les niveaux se calculent sur les tokens de chaque session.', 'muted');
-  const body = el('div', form, '', 'body');
-  el('h3', body, 'Tokens');
-  const pair = el('div', body, '', 'pair');
-  const number = (parent, label, value, step) => {
+// Onglet d'un outil : son barème et ses propres héros.
+function levelPane(tool, current, onInput) {
+  const pane = el('div', null);
+  el('p', pane, `Les niveaux se calculent sur les tokens de chaque session ${LEVEL_TOOLS[tool]}.`, 'muted');
+  el('h3', pane, 'Tokens');
+  const pair = el('div', pane, '', 'pair');
+  const number = (parent, label, step) => {
     const wrap = el('label', parent, label);
     const input = el('input', wrap);
-    Object.assign(input, { type: 'number', value, step, required: true });
+    Object.assign(input, { type: 'number', step, required: true });
     return input;
   };
-  const level2 = number(pair, 'Tokens pour le niveau 2', levels.level2, 'any');
-  const step = number(pair, 'Multiplicateur entre niveaux', levels.step, 'any');
-  el('h3', body, 'Grades et héros');
+  const level2 = number(pair, 'Tokens pour le niveau 2', 'any');
+  const step = number(pair, 'Multiplicateur entre niveaux', 'any');
+  el('h3', pane, 'Grades et héros');
   const rows = STAGES.map((key, index) => {
-    const row = el('div', body, '', 'hero');
+    const row = el('div', pane, '', 'hero');
     const canvas = el('canvas', row);
     canvas.width = canvas.height = 256;
     const name = el('input', el('label', row, 'Nom'));
-    Object.assign(name, { type: 'text', maxLength: 24, value: levels.stages[index].name, required: true });
-    const level = number(row, 'Dès le niveau', levels.stages[index].level, 1);
+    Object.assign(name, { type: 'text', maxLength: 24, required: true });
+    const level = number(row, 'Dès le niveau', 1);
     level.disabled = index === 0;
     const cost = el('p', row, '', 'muted');
-    heroes.push({ canvas, key });
-    drawSprite(canvas, 'working', frame, { stage: key, mood: null });
+    heroes.push({ canvas, key, tool });
+    drawSprite(canvas, 'working', frame, { stage: key, mood: null, tool });
     return { name, level, cost };
   });
   const read = () => checkLevels({
     level2: Number(level2.value), step: Number(step.value),
     stages: rows.map((row) => ({ level: Number(row.level.value), name: row.name.value })),
   });
-  const error = el('p', body, '', 'error');
-  el('p', body, 'Échap ferme', 'muted');
+  // Aperçu en direct du nombre de tokens nécessaire à chaque grade.
+  const preview = () => {
+    const next = read();
+    rows.forEach((row, i) => (row.cost.textContent = next ? `à partir de ${tokens(Math.ceil(threshold(next.stages[i].level, next)))} tokens` : ''));
+  };
+  const fill = (value) => {
+    level2.value = value.level2;
+    step.value = value.step;
+    rows.forEach((row, i) => {
+      row.name.value = value.stages[i].name;
+      row.level.value = value.stages[i].level;
+    });
+    preview();
+  };
+  fill(current);
+  pane.oninput = () => {
+    preview();
+    onInput();
+  };
+  return { pane, read, fill };
+}
+
+const HOOK_STATES = {
+  installed: '● installés', outdated: '◐ à mettre à jour', absent: '○ absents', unreadable: '! fichier illisible',
+};
+const HOOK_NOTES = {
+  claude: 'Ouvre de nouvelles sessions Claude pour en tenir compte.',
+  codex: 'Dans Codex, tape /hooks et approuve les nouveaux hooks.',
+  cursor: 'Cursor recharge ses hooks tout seul.',
+};
+
+// Onglet des hooks : état de chaque outil, et une confirmation avant toute écriture.
+function hooksPane() {
+  const pane = el('div', null);
+  el('p', pane, 'Les hooks préviennent Agent Desk de ce que fait chaque agent. Une installation vaut pour tous tes projets.', 'muted');
+  const list = el('div', pane);
+  const message = el('p', pane, '', 'muted');
+
+  async function send(body, done) {
+    const result = await post('/api/hooks', body);
+    if (!result.hooks) return void (message.textContent = 'Desk injoignable.');
+    message.textContent = result.ok ? done : (result.error ?? 'Échec.');
+    list.replaceChildren(...result.hooks.map(row));
+  }
+
+  function row(entry) {
+    const box = el('div', null, '', 'hook');
+    const head = el('div', box, '', 'hook-head');
+    el('strong', head, entry.label);
+    el('span', head, HOOK_STATES[entry.state], `hook-state ${entry.state}`);
+    const confirm = el('div', box);
+    confirm.hidden = true;
+    const ask = (action, label) => {
+      const node = button(head, label, '', () => {
+        confirm.replaceChildren();
+        el('p', confirm, `${label} les hooks de ${entry.label} :`);
+        el('p', confirm, entry.path, 'muted');
+        el('p', confirm, `Événements : ${entry.events.join(', ')}`, 'muted');
+        el('p', confirm, 'Une sauvegarde du fichier est créée. Les autres réglages et hooks ne changent pas.', 'muted');
+        const yes = button(confirm, 'Confirmer', 'allow', () => {
+          yes.disabled = true;
+          send({ tool: entry.tool, action }, action === 'install' ? HOOK_NOTES[entry.tool] : 'Hooks retirés.');
+        });
+        yes.type = 'button';
+        button(confirm, 'Annuler', '', () => (confirm.hidden = true)).type = 'button';
+        confirm.hidden = false;
+      });
+      node.type = 'button';
+    };
+    if (entry.state === 'absent') ask('install', 'Installer');
+    if (entry.state === 'outdated') ask('install', 'Mettre à jour');
+    if (entry.state === 'installed' || entry.state === 'outdated') ask('remove', 'Retirer');
+    return box;
+  }
+
+  return { pane, load: () => send({}, '') };
+}
+
+function openConfig() {
+  if (!configBox.hidden) return closeConfig();
+  close();
+  // Même construction que la fiche d'un agent : titre, sections, barre du bas toujours en vue.
+  const form = el('form', null, '', 'card');
+  const head = el('div', form, '', 'config-head');
+  el('h2', head, 'Réglages');
+  const tabs = el('div', head, '', 'tabs');
+  const body = el('div', form, '', 'body');
+  const changed = new Set();
+  let current;
+  const names = Object.keys(LEVEL_TOOLS);
+  const panes = Object.fromEntries(names.map((tool) => [tool, levelPane(tool, levels[tool], () => {
+    changed.add(tool);
+    check();
+  })]));
+  const hooks = hooksPane();
+  const views = { ...panes, hooks };
+  const error = el('p', null, '', 'error');
   const actions = el('div', el('div', form, '', 'foot'), '', 'bar');
   button(actions, '‹', 'back', closeConfig).setAttribute('aria-label', 'Retour à la grille');
   const save = el('button', actions, 'Enregistrer', 'stop');
-  const send = async (value) => {
-    const { ok } = await post('/api/levels', { levels: value });
-    if (ok) return closeConfig();
-    error.textContent = 'Réglages non enregistrés.';
+  const reset = button(actions, 'Valeurs d’origine', '', async () => {
+    const tool = current;
+    const { ok } = await post('/api/levels', { tool, levels: null });
+    if (!ok) return void (error.textContent = 'Réglages non enregistrés.');
+    panes[tool].fill(DEFAULT_LEVELS);
+    changed.delete(tool);
+    check();
+  });
+
+  // Un onglet fautif bloque l'enregistrement, même quand on en regarde un autre.
+  function check() {
+    const wrong = [...changed].filter((tool) => !panes[tool].read());
+    save.disabled = wrong.length > 0;
+    error.textContent = wrong.length ? `Vérifie les valeurs (${wrong.map((tool) => LEVEL_TOOLS[tool]).join(', ')}) : niveaux croissants, multiplicateur de 1,05 à 3, niveau 2 à partir de 1 000 tokens.` : '';
+  }
+
+  const show = (name) => {
+    current = name;
+    body.replaceChildren(views[name].pane, error);
+    for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.name === name));
+    save.hidden = reset.hidden = name === 'hooks';
+    if (name === 'hooks') hooks.load();
   };
-  button(actions, 'Valeurs d’origine', '', () => send(null));
+  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks']]) {
+    const tab = button(tabs, label, '', () => show(name));
+    tab.dataset.name = name;
+    tab.type = 'button';
+  }
   // Sans cela, un bouton placé dans un formulaire l'enverrait.
   for (const node of actions.querySelectorAll('button:not(.stop)')) node.type = 'button';
-  // Aperçu en direct du nombre de tokens nécessaire à chaque grade.
-  form.oninput = () => {
-    const next = read();
-    save.disabled = !next;
-    error.textContent = next ? '' : 'Vérifie les valeurs : niveaux croissants, multiplicateur de 1,05 à 3, niveau 2 à partir de 1 000 tokens.';
-    rows.forEach((row, i) => (row.cost.textContent = next ? `à partir de ${tokens(Math.ceil(threshold(next.stages[i].level, next)))} tokens` : ''));
-  };
-  form.onsubmit = (event) => {
+  form.onsubmit = async (event) => {
     event.preventDefault();
-    const next = read();
-    if (next) send(next);
+    // Les trois onglets s'enregistrent d'un coup : changer d'onglet ne fait rien perdre.
+    for (const tool of changed) {
+      const next = panes[tool].read();
+      if (!next) return;
+      const { ok } = await post('/api/levels', { tool, levels: next });
+      if (!ok) return void (error.textContent = 'Réglages non enregistrés.');
+    }
+    closeConfig();
   };
   configBox.replaceChildren(form);
   configBox.hidden = false;
-  form.oninput();
+  show(names[0]);
 }
 document.getElementById('config-open').onclick = openConfig;
 
@@ -629,7 +741,7 @@ setInterval(() => {
   for (const { canvas, agent } of tiles.values()) {
     if (agent) drawSprite(canvas, agent.status, frame, spriteOptions(agent));
   }
-  for (const { canvas, key } of heroes) drawSprite(canvas, 'working', frame, { stage: key, mood: null });
+  for (const { canvas, key, tool } of heroes) drawSprite(canvas, 'working', frame, { stage: key, mood: null, tool });
   const shown = card && agents.find((a) => a.id === card.id);
   if (shown) drawSprite(card.canvas, shown.status, frame, spriteOptions(shown));
 }, 125); // le rythme de la frappe au clavier

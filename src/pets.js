@@ -34,18 +34,18 @@ export function createPetStore({ path, levels = () => undefined }) {
   };
 
   return {
-    update(id, tokens) {
+    update(id, tokens, tool = 'claude') {
       const entry = pet(id);
       if (tokens > entry.tokens) {
         entry.tokens = tokens;
         dirty = true;
       }
-      return { tokens: entry.tokens, ...progressFor(entry.tokens, levels()) };
+      return { tokens: entry.tokens, ...progressFor(entry.tokens, levels(tool)) };
     },
 
     // Codex et Cursor annoncent des tokens en plus, pas un total.
-    add(id, tokens) {
-      return this.update(id, pet(id).tokens + tokens);
+    add(id, tokens, tool) {
+      return this.update(id, pet(id).tokens + tokens, tool);
     },
 
     // L'ordre est décidé par l'appelant : les places se suivent, sans trou.

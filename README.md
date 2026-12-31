@@ -77,7 +77,8 @@ Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de s
 - « Attente » (en haut) retient un agent qui vient de finir, pendant 30 secondes, 1, 2, 5 ou 9 minutes, pour que tu lui répondes depuis le desk. Désactivée par défaut. Pendant ce temps Claude l'affiche encore au travail et un message tapé dans Claude patiente : « Arrêter maintenant » le libère tout de suite.
 - La fiche liste les sous-agents en cours, avec leur type et leur dernière action, et dit lequel demande une autorisation.
 - Une commande lancée en arrière-plan est signalée sur la tuile (« ⏳ arrière-plan ») et détaillée dans la fiche, jusqu'à sa fin.
-- Le bouton ⚙ règle les niveaux : tokens du niveau 2, multiplicateur, nom et niveau de chaque grade.
+- Le bouton ⚙ ouvre les réglages. Les onglets **Claude**, **Codex** et **Cursor** règlent chacun leur barème : tokens du niveau 2, multiplicateur, nom et niveau de chaque grade.
+- L'onglet **Hooks** montre l'état des trois installations et permet d'installer, mettre à jour ou retirer. Une confirmation affiche le fichier et les événements avant d'écrire, et une sauvegarde est créée.
 - « Arrêter » agit tout de suite si l'agent attend une réponse, sinon à son prochain outil. Il bloque ensuite tous les outils, sous-agents compris, jusqu'à ton prochain message. Il ne coupe ni une réflexion ni une commande en cours.
 - « Arrêt forcé » coupe le processus de la session, après confirmation.
 - En mode auto, seules les actions que Claude aurait demandées arrivent au desk.
