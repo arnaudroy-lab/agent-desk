@@ -862,7 +862,7 @@ async function connect() {
   };
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
-const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id) });
+const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
 connect();

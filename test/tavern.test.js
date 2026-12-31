@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneOf, place, poseX } from '../public/tavern.js';
+import { zoneOf, place, poseX, bubbleFor, robotsOf } from '../public/tavern.js';
 
 const agent = (id, more = {}) => ({ id, status: 'idle', requests: [], background: [], updatedAt: 0, ...more });
 
@@ -45,4 +45,35 @@ test('jusqu’à huit au comptoir, huit au feu et sept à la table, personne ne 
       }
     }
   }
+});
+
+const ask = (toolInput, toolName = 'Bash') => agent('a', { status: 'permission', requests: [{ id: 3, kind: 'permission', toolName, toolInput }] });
+
+test('la bulle n’autorise que ce qu’elle montre en entier', () => {
+  const short = bubbleFor(ask({ command: 'npm test', description: 'x', timeout: 5 }));
+  assert.deepEqual([short.command, short.allow, short.refuse], ['npm test', true, true]);
+  const hidden = [
+    ask({ command: `echo ${'a'.repeat(100)}` }),
+    ask({ command: 'ls\nrm -rf x' }),
+    ask({ command: 'ls', dangerouslyDisableSandbox: true }),
+    ask({ command: 'ls\u202ecod' }),
+    ask({ file_path: 'a.js', content: 'x' }, 'Write'),
+  ];
+  for (const who of hidden) {
+    const bubble = bubbleFor(who);
+    assert.deepEqual([bubble.allow, bubble.refuse, bubble.open], [false, true, 'Voir']);
+  }
+});
+
+test('la bulle renvoie à la fiche pour le reste, et se tait sans demande', () => {
+  const question = bubbleFor(agent('a', { status: 'question', requests: [{ id: 4, kind: 'question', toolInput: { questions: [{ question: 'Quelle base ?' }] } }] }));
+  assert.deepEqual([question.text, question.allow, question.refuse, question.open], ['Quelle base ?', false, false, 'Répondre']);
+  assert.equal(bubbleFor(agent('a', { status: 'waiting' })).open, 'Voir');
+  assert.equal(bubbleFor(agent('a')), null);
+});
+
+test('un héros montre trois robots au plus, et compte les autres', () => {
+  assert.deepEqual(robotsOf(agent('a')), { stages: [], more: 0 });
+  const team = robotsOf(agent('a', { helpers: Array.from({ length: 5 }, () => ({ actions: 0 })) }));
+  assert.deepEqual([team.stages.length, team.more], [3, 2]);
 });

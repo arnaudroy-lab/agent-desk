@@ -177,3 +177,13 @@ test('chaque tuile dit son outil, et les sous-agents partent avec leur robot, fi
   assert.deepEqual(of(all, 'H').map((line) => [line[1], line[4], line[5]]), [['Explore', 'developer', '0'], ['Plan', 'curious', '1']]);
   assert.match(of(all, 'H')[1][2], /durée 9 s/);
 });
+
+test('chaque tuile dit sa place à la taverne, en pixels de la carte, et ses robots', () => {
+  const { lines } = desk(agent({ helpers: [{ type: 'Explore', actions: 0, startedAt: 0 }] }), agent({ id: 'zz', status: 'idle', slot: 2 }));
+  const [busy, idle] = of(lines(), 'A');
+  const [x, y, room] = busy[13].split(',').map(Number);
+  assert.deepEqual([x, y, room], [240, 432, 77]);
+  assert.equal(busy[14], 'curious');
+  assert.equal(busy[15], '0');
+  assert.ok(Number(idle[13].split(',')[0]) > 240 && idle[14] === '-');
+});

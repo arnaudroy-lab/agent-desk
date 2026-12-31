@@ -67,7 +67,7 @@ La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temp
 
 - **Alertes :** quand un agent demande une autorisation, pose une question ou t’attend, l’app Mac envoie une notification et joue un petit air 8 bits. Les deux se désactivent dans le menu du clic droit. macOS demande ton accord à la première alerte.
 - **Chronique du jour (📜) :** les quêtes, les projets et les trophées depuis minuit. Elle se lit dans les journaux, limités aux 50 dernières quêtes de chaque session.
-- **Taverne (🍺) :** remplace la grille par une salle en pixel art, en grand comme en popup. Au comptoir, ceux qui ont besoin de toi ; aux tables, ceux qui travaillent ; au coin du feu, ceux qui se reposent. Un clic ouvre la fiche.
+- **Taverne (🍺) :** remplace la grille par une salle en pixel art, en grand comme en popup. Au comptoir, ceux qui ont besoin de toi ; aux tables, ceux qui travaillent ; au coin du feu, ceux qui se reposent. Un clic ouvre la fiche. Une bulle permet d’autoriser une commande courte ou de refuser sans quitter la salle, et les sous-agents se tiennent à côté de leur héros. L’écran 4 pouces a la même salle (bouton « Taverne ») ; on y répond depuis la fiche, en touchant le héros.
 - **Boss :** une quête qui dure plus de 3 minutes ou dont un outil échoue affiche un monstre : golem, gobelin, puis dragon après 15 minutes. Sa vie baisse à chaque action réussie, mais c’est un jeu : elle ne dit pas quand le tour finira.
 
 ### Fiche de personnage

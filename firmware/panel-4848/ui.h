@@ -17,10 +17,15 @@ void uiSend(const std::string &line);
 #define HOLD_MS 900
 #define PAGE_SIZE 16
 #define MAX_PAGES 3
+// Au-delà, la salle serait illisible : la grille et ses pages restent là pour eux.
+#define GUESTS 24
+#define GUEST_SIZE 72
 
 struct Tile {
   std::string key, status, stage, mood, flags, name, meta, tool;
   int level, color, context, slot;
+  int x = 0, y = 0, room = 0, more = 0;  // place à la taverne, calculée par le Mac
+  std::string robots;
 };
 
 struct Frame {
@@ -73,7 +78,7 @@ struct Face {
   lv_obj_t *image, *sign;
   const lv_img_dsc_t *current;
   std::string status, mood, stage, tool;
-  bool large;
+  int size;
 };
 struct Cell {
   lv_obj_t *box, *dot, *name, *meta;
@@ -90,6 +95,15 @@ static lv_obj_t *panel, *badge, *title, *levelText, *levelBar, *project, *body, 
 static lv_obj_t *allowCaption, *commandBox, *projectDot;
 static Face detailFace;
 static std::string confirmKey;
+
+struct Guest {
+  lv_obj_t *box, *name, *bubble, *more, *robot[3];
+  Face face;
+  std::string key;
+};
+static Guest guests[GUESTS];
+static lv_obj_t *tavernBox, *tavernPatches[TAVERN_PATCHES], *tavernLamps[2];
+static bool inTavern = false;
 
 static void draw();
 static void redraw(void *) { draw(); }
@@ -252,7 +266,7 @@ static void drawSign(lv_event_t *event) {
   if (!sign) return;
   lv_area_t area;
   lv_obj_get_coords(lv_event_get_target(event), &area);
-  const int size = face->large ? 96 : 52;
+  const int size = face->size;
   // La même grille de 48 cases que sur le desk ; les « z » du repos restent fins et discrets.
   const bool fine = name == "idle";
   const float cell = size / 48.0f;
@@ -295,7 +309,7 @@ static void drawSign(lv_event_t *event) {
 
 static void animateFace(Face &face) {
   const int pose = face.status == "working" ? (animFrame / 2) % 4 : 0;
-  const lv_img_dsc_t *image = heroImage(face.tool.c_str(), face.stage.c_str(), pose, face.large);
+  const lv_img_dsc_t *image = heroImage(face.tool.c_str(), face.stage.c_str(), pose, face.size);
   if (image != face.current) {
     face.current = image;
     lv_img_set_src(face.image, image);
@@ -303,9 +317,8 @@ static void animateFace(Face &face) {
   lv_obj_invalidate(face.sign);
 }
 
-static void makeFace(Face &face, lv_obj_t *parent, lv_coord_t x, lv_coord_t y, bool large) {
-  const int size = large ? 96 : 52;
-  face.large = large;
+static void makeFace(Face &face, lv_obj_t *parent, lv_coord_t x, lv_coord_t y, int size) {
+  face.size = size;
   face.current = NULL;
   face.image = lv_img_create(parent);
   lv_obj_set_pos(face.image, x, y);
@@ -525,9 +538,144 @@ static void onGesture(lv_event_t *) {
   const int step = direction == LV_DIR_LEFT ? 1 : -1;
   if (!openKey.empty()) {
     if (lv_obj_has_flag(confirmBox, LV_OBJ_FLAG_HIDDEN)) stepAgent(step);
-  } else {
+  } else if (!inTavern) {
     showPage(page + step);  // on s'arrête à la première et à la dernière page
   }
+}
+
+// ---- la taverne ----
+static void onGuest(lv_event_t *event) {
+  const Guest &guest = guests[(intptr_t)lv_event_get_user_data(event)];
+  if (!tapped() || guest.key.empty()) return;
+  openAgent(guest.key);
+  slideIn(panel, 1);
+}
+
+static void onTavern(lv_event_t *event) {
+  if (!tapped()) return;
+  inTavern = lv_event_get_user_data(event) != NULL;
+  draw();
+}
+
+// Le feu, les bougies, les lanternes et le tavernier : quatre poses, au rythme du desk.
+static void animateRoom() {
+  const int pose = animFrame % 4;
+  for (int i = 0; i < TAVERN_PATCHES; i++) lv_img_set_src(tavernPatches[i], TAVERN_PATCH[pose][i]);
+  for (int i = 0; i < 2; i++) lv_img_set_src(tavernLamps[i], TAVERN_LAMP[pose][i]);
+}
+
+static const char *bubbleText(const Tile &tile) {
+  if (tile.flags.find('w') == std::string::npos && tile.status != "question" && tile.status != "reply") return "";
+  if (tile.status == "permission") return "Autoriser ?";
+  if (tile.status == "question") return "Question";
+  if (tile.status == "reply") return "À toi";
+  return "Je t’attends";
+}
+
+static void drawTavern() {
+  // Du fond vers l'avant : les héros de devant passent devant les autres.
+  std::vector<const Tile *> seated;
+  for (const Tile &tile : shownFrame.tiles)
+    if (tile.room && (int)seated.size() < GUESTS) seated.push_back(&tile);
+  for (size_t i = 1; i < seated.size(); i++)
+    for (size_t j = i; j > 0 && seated[j]->y < seated[j - 1]->y; j--) std::swap(seated[j], seated[j - 1]);
+  for (int i = 0; i < GUESTS; i++) {
+    Guest &guest = guests[i];
+    const Tile *tile = i < (int)seated.size() ? seated[i] : NULL;
+    guest.key = tile ? tile->key : "";
+    visible(guest.box, tile != NULL);
+    visible(guest.name, tile != NULL);
+    visible(guest.bubble, tile && *bubbleText(*tile));
+    if (!tile) continue;
+    const lv_coord_t left = tile->x - GUEST_SIZE / 2, top = tile->y - GUEST_SIZE;
+    lv_obj_set_pos(guest.box, left, top);
+    guest.face.status = tile->status;
+    guest.face.mood = tile->status == "idle" ? "" : tile->mood;
+    guest.face.stage = tile->stage;
+    guest.face.tool = tile->tool;
+    animateFace(guest.face);
+    lv_point_t size;
+    lv_txt_get_size(&size, tile->name.c_str(), &font_ui12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    // Chacun sa largeur : les noms d'une même rangée ne se recouvrent pas.
+    const lv_coord_t width = LV_MIN((int)size.x + 8, LV_MAX(tile->room - 2, 30));
+    setText(guest.name, tile->name);
+    lv_obj_set_width(guest.name, width);
+    lv_obj_set_pos(guest.name, LV_CLAMP(0, tile->x - width / 2, 480 - width), tile->y);
+    lv_obj_set_style_border_color(guest.name, lv_color_hex(statusColor(tile->status)), 0);
+    setText(guest.bubble, bubbleText(*tile));
+    lv_obj_update_layout(guest.bubble);
+    const lv_coord_t wide = lv_obj_get_width(guest.bubble);
+    lv_obj_set_pos(guest.bubble, LV_CLAMP(2, tile->x - wide / 2, 478 - wide), top - 18);
+    // Les robots, en colonne à droite, au-dessus du plateau de la table.
+    size_t from = 0;
+    for (int robot = 0; robot < 3; robot++) {
+      std::string stage;
+      if (tile->robots != "-" && from < tile->robots.size()) {
+        const size_t at = tile->robots.find(',', from);
+        stage = tile->robots.substr(from, at == std::string::npos ? std::string::npos : at - from);
+        from = at == std::string::npos ? tile->robots.size() : at + 1;
+      }
+      visible(guest.robot[robot], !stage.empty());
+      if (!stage.empty()) lv_img_set_src(guest.robot[robot], miniRobotImage(stage.c_str()));
+    }
+    visible(guest.more, tile->more > 0);
+    if (tile->more > 0) lv_label_set_text_fmt(guest.more, "+%d", tile->more);
+  }
+}
+
+static void buildTavern(lv_obj_t *screen) {
+  tavernBox = box(screen, 0, 0, 480, 480, 0x0d1017);
+  lv_obj_add_flag(tavernBox, LV_OBJ_FLAG_CLICKABLE);
+  lv_img_set_src(lv_img_create(tavernBox), &tavern_back);
+  for (int i = 0; i < TAVERN_PATCHES; i++) {
+    tavernPatches[i] = lv_img_create(tavernBox);
+    lv_obj_set_pos(tavernPatches[i], TAVERN_PATCH_AT[i].x, TAVERN_PATCH_AT[i].y);
+  }
+  for (int i = 0; i < GUESTS; i++) {
+    Guest &guest = guests[i];
+    // La boîte déborde à droite pour les robots, sans masquer le voisin : elle est transparente.
+    guest.box = box(tavernBox, 0, 0, GUEST_SIZE + 26, GUEST_SIZE, 0x000000);
+    lv_obj_set_style_bg_opa(guest.box, LV_OPA_TRANSP, 0);
+    lv_obj_add_flag(guest.box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(guest.box, onGuest, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
+    makeFace(guest.face, guest.box, 0, 0, GUEST_SIZE);
+    lv_obj_clear_flag(guest.face.image, LV_OBJ_FLAG_CLICKABLE);
+    for (int robot = 0; robot < 3; robot++) {
+      guest.robot[robot] = lv_img_create(guest.box);
+      // À droite du signe d'état, et assez haut pour ne pas passer derrière la table.
+      lv_obj_set_pos(guest.robot[robot], 62, 2 + robot * 14);
+    }
+    guest.more = text(guest.box, &font_mono11, 0xf4e6c8, 0);
+    lv_obj_set_pos(guest.more, 0, 24);
+  }
+  lv_obj_t *table = lv_img_create(tavernBox);
+  lv_img_set_src(table, &tavern_table);
+  lv_obj_set_pos(table, TAVERN_TABLE_AT.x, TAVERN_TABLE_AT.y);
+  for (int i = 0; i < 2; i++) {
+    tavernLamps[i] = lv_img_create(tavernBox);
+    lv_obj_set_pos(tavernLamps[i], TAVERN_LAMP_AT[i].x, TAVERN_LAMP_AT[i].y);
+  }
+  // Noms et bulles après la table : toujours lisibles.
+  for (int i = 0; i < GUESTS; i++) {
+    Guest &guest = guests[i];
+    guest.name = text(tavernBox, &font_ui12, 0xf4e6c8, 0);
+    oneLine(guest.name, &font_ui12);
+    lv_obj_set_style_text_align(guest.name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_bg_color(guest.name, lv_color_hex(0x17120e), 0);
+    lv_obj_set_style_bg_opa(guest.name, LV_OPA_80, 0);
+    lv_obj_set_style_border_side(guest.name, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(guest.name, 2, 0);
+    guest.bubble = text(tavernBox, &font_ui12, 0x2a190c, 0);
+    lv_obj_set_style_bg_color(guest.bubble, lv_color_hex(0xf4e6c8), 0);
+    lv_obj_set_style_bg_opa(guest.bubble, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(guest.bubble, 6, 0);
+    lv_obj_set_style_pad_hor(guest.bubble, 6, 0);
+    lv_obj_set_style_pad_ver(guest.bubble, 2, 0);
+  }
+  lv_obj_t *leave = button(tavernBox, "GRILLE", 0x252b37, 0xf0953c, 0xf4f6fb, 74, 34, onTavern);
+  lv_obj_set_pos(leave, 398, 8);
+  animateRoom();
+  visible(tavernBox, false);
 }
 
 // ---- contenu de la fiche ----
@@ -834,6 +982,9 @@ static void draw() {
     lv_obj_invalidate(cell.box);
   }
   visible(emptyLabel, !any);
+  // Desk arrêté : la grille revient dire qu'elle attend le Mac.
+  visible(tavernBox, inTavern && live);
+  if (inTavern && live) drawTavern();
   setText(emptyLabel, !live ? "En attente du Mac" : needOnly ? "Personne n'a besoin de toi." : "Aucun agent en cours.");
 
   if (openKey.empty()) return;
@@ -874,6 +1025,12 @@ void uiLine(const std::string &line) {
     tile.name = fields[10];
     tile.meta = fields[11];
     if (fields.size() >= 13) tile.tool = fields[12];
+    if (fields.size() >= 16 && sscanf(fields[13].c_str(), "%d,%d,%d", &tile.x, &tile.y, &tile.room) == 3) {
+      tile.x = LV_CLAMP(0, tile.x, 480);
+      tile.y = LV_CLAMP(0, tile.y, 480);
+      tile.robots = fields[14];
+      tile.more = atoi(fields[15].c_str());
+    }
     nextFrame.tiles.push_back(tile);
   } else if (tag == "FIN") {
     building = false;
@@ -892,8 +1049,13 @@ void uiLine(const std::string &line) {
 void uiTick() {
   animFrame++;
   if (animFrame % 8 == 0) draw();  // signale un desk qui ne répond plus
+  if (inTavern && openKey.empty()) {
+    animateRoom();
+    for (Guest &guest : guests)
+      if (!guest.key.empty()) animateFace(guest.face);
+  }
   for (Cell &cell : cellsUi)
-    if (!cell.key.empty() && openKey.empty()) animateFace(cell.face);
+    if (!cell.key.empty() && openKey.empty() && !inTavern) animateFace(cell.face);
   if (!openKey.empty()) animateFace(detailFace);
 }
 
@@ -904,10 +1066,12 @@ void uiBuild() {
   lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(screen, onGesture, LV_EVENT_GESTURE, NULL);
 
-  allTab = button(screen, "Tous", 0x252b37, 0xe6e8ec, 0xe6e8ec, 70, 34, onView);
+  allTab = button(screen, "Tous", 0x252b37, 0xe6e8ec, 0xe6e8ec, 54, 34, onView);
   lv_obj_set_pos(allTab, 6, 6);
-  needTab = button(screen, "Besoin de toi", 0x252b37, 0x353c4b, 0xe6e8ec, 184, 34, onView, (void *)1);
-  lv_obj_set_pos(needTab, 82, 6);
+  needTab = button(screen, "Besoin de toi", 0x252b37, 0x353c4b, 0xe6e8ec, 164, 34, onView, (void *)1);
+  lv_obj_set_pos(needTab, 64, 6);
+  lv_obj_t *tavernTab = button(screen, "Taverne", 0x4a2c14, 0xf0953c, 0xf4f6fb, 68, 34, onTavern, (void *)1);
+  lv_obj_set_pos(tavernTab, 230, 6);
   lv_obj_t *holdLabel = text(screen, &font_mono11, 0x8b93a1, 0, "ATTENTE");
   lv_obj_set_style_text_letter_space(holdLabel, 2, 0);
   lv_obj_set_pos(holdLabel, 300, 16);
@@ -944,7 +1108,7 @@ void uiBuild() {
     lv_obj_add_event_cb(cell.box, onCell, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
     lv_obj_add_event_cb(cell.box, drawRing, LV_EVENT_DRAW_POST, &cell);
     // Les coordonnées des enfants partent de l'intérieur de la bordure.
-    makeFace(cell.face, cell.box, 27, 0, false);
+    makeFace(cell.face, cell.box, 27, 0, 52);
     cell.dot = box(cell.box, 6, 57, 7, 7, 0x555b66);
     lv_obj_set_style_radius(cell.dot, LV_RADIUS_CIRCLE, 0);
     cell.name = text(cell.box, &font_ui12, 0xf4f6fb, 87);
@@ -968,9 +1132,11 @@ void uiBuild() {
   emptyLabel = text(screen, &font_mono15, 0x8b93a1, 0, "En attente du Mac");
   lv_obj_center(emptyLabel);
 
+  buildTavern(screen);
+
   panel = box(screen, 0, 0, 480, 480, 0x0b0c0f);
   lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
-  makeFace(detailFace, panel, 10, 6, true);
+  makeFace(detailFace, panel, 10, 6, 96);
   badge = text(panel, &font_mono11, 0x8b93a1, 0);
   lv_obj_set_style_text_letter_space(badge, 1, 0);
   lv_obj_set_style_border_width(badge, 1, 0);

@@ -1,6 +1,7 @@
 // La taverne : un second point de vue sur les mêmes agents. La place de chacun dit ce qu'il fait.
 import { drawSprite, STATUSES } from './sprite.js';
 import { visible } from './text.js';
+import { helperStage } from './levels.js';
 
 const WAITS = ['permission', 'question', 'waiting', 'reply'];
 
@@ -8,6 +9,32 @@ export function zoneOf(agent) {
   if (agent.requests.length || WAITS.includes(agent.status)) return 'counter';
   if (agent.status === 'working' || agent.status === 'stopping' || agent.background.length) return 'table';
   return 'hearth';
+}
+
+// La bulle autorise seulement ce qu'elle montre en entier : une commande Bash courte, sur une ligne,
+// sans caractère qui se confond avec un autre, et sans réglage caché qui changerait son effet.
+const PLAIN = /^[\x20-\x7e\u00a1-\u00ac\u00ae-\u00ff\u0152\u0153\u20ac]{1,90}$/;
+const fullyShown = ({ toolName, toolInput }) => toolName === 'Bash' && PLAIN.test(toolInput?.command ?? '')
+  && Object.keys(toolInput).every((key) => ['command', 'description', 'timeout'].includes(key));
+
+export function bubbleFor(agent) {
+  const request = agent.requests[0];
+  if (request?.kind === 'permission') {
+    const allow = fullyShown(request);
+    const what = allow ? `« ${request.toolInput.command} »` : request.toolName;
+    // La commande part à part : affichée telle quelle, espaces compris.
+    return { text: `Autoriser ${what} ?`, ...(allow && { command: request.toolInput.command }), allow, refuse: true, open: 'Voir' };
+  }
+  const plain = (text, open) => ({ text, allow: false, refuse: false, open });
+  if (request?.kind === 'question') return plain(request.toolInput.questions[0]?.question ?? 'J’ai une question.', 'Répondre');
+  if (request) return plain('J’ai fini, à toi.', 'Répondre');
+  return agent.status === 'waiting' ? plain('Je t’attends.', 'Voir') : null;
+}
+
+// Trois robots tiennent à côté du héros ; les autres sont comptés.
+export function robotsOf(agent) {
+  const helpers = agent.helpers ?? [];
+  return { stages: helpers.slice(0, 3).map((helper) => helperStage(helper.actions)), more: Math.max(0, helpers.length - 3) };
 }
 
 // En pourcentages de la salle : bords de la zone, places par rangée et hauteur des pieds.
@@ -50,7 +77,10 @@ function paint(canvas, sheet, frame, [x, y, width, height]) {
   canvas.getContext('2d').drawImage(sheet, poseX(frame) + x, y, width, height, x, y, width, height);
 }
 
-export function createTavern({ box, el, button, spriteOptions, open }) {
+// Un clic juste après l'arrivée d'une demande viserait peut-être une autre commande.
+const ARM_MS = 500;
+
+export function createTavern({ box, el, button, spriteOptions, open, decide }) {
   const room = el('div', box, '', 'room');
   const layer = (className) => {
     const canvas = el('canvas', room, '', className);
@@ -64,15 +94,67 @@ export function createTavern({ box, el, button, spriteOptions, open }) {
   const guests = new Map(); // id de session → sa place
   let shown = [];
 
+  const bubble = el('div', room, '', 'bubble');
+  bubble.hidden = true;
+  const words = el('p', bubble);
+  const command = el('code', bubble);
+  const actions = el('div', bubble, '', 'choices');
+  let asked = null; // { id de l'agent, id de la demande }
+  let armedAt = 0;
+  const choose = (type) => () => {
+    if (!asked?.request || Date.now() < armedAt) return;
+    decide(asked.request, { type });
+  };
+  const allow = button(actions, 'Autoriser', 'allow', choose('allow'));
+  const refuse = button(actions, 'Refuser', 'deny', choose('deny'));
+  const more = button(actions, '', '', () => asked && open(asked.agent));
+
+  // Une seule bulle à la fois, pour la première demande : les autres héros gardent leur signe.
+  function showBubble(agents, spots) {
+    const index = agents.findIndex((agent) => agent.requests.length);
+    const found = index >= 0 ? index : agents.findIndex((agent) => agent.status === 'waiting');
+    const content = found >= 0 ? bubbleFor(agents[found]) : null;
+    bubble.hidden = !content;
+    if (!content) return void (asked = null);
+    const agent = agents[found];
+    const request = agent.requests[0]?.id ?? null;
+    if (asked?.agent !== agent.id || asked.request !== request) armedAt = Date.now() + ARM_MS;
+    asked = { agent: agent.id, request };
+    words.textContent = `${visible(agent.name)} : ${content.command ? 'Autoriser ?' : visible(content.text)}`;
+    command.hidden = !content.command;
+    command.textContent = content.command ?? '';
+    allow.hidden = !content.allow;
+    refuse.hidden = !content.refuse;
+    more.textContent = content.open;
+    // Au-dessus de la première rangée, quel que soit le héros : la bulle ne cache personne.
+    const left = Math.min(46, Math.max(2, spots[found].x - 26));
+    bubble.style.left = `${left}%`;
+    bubble.style.setProperty('--tail', `${spots[found].x - left}`);
+  }
+
   const guest = (id) => {
     if (!guests.has(id)) {
       const node = button(room, '', 'guest', () => open(id));
       const canvas = el('canvas', node);
       canvas.width = canvas.height = 256;
-      guests.set(id, { node, canvas, name: el('span', node) });
+      guests.set(id, { node, canvas, name: el('span', node), team: el('i', node, '', 'robots'), robots: [], signature: '' });
     }
     return guests.get(id);
   };
+  // Les robots ne sont reconstruits que si l'équipe change.
+  function setTeam(place, agent) {
+    const { stages, more: others } = robotsOf(agent);
+    const signature = `${stages.join()}+${others}`;
+    if (signature === place.signature) return;
+    place.signature = signature;
+    place.team.replaceChildren();
+    place.robots = stages.map((stage) => {
+      const canvas = el('canvas', place.team);
+      canvas.width = canvas.height = 256;
+      return { canvas, stage };
+    });
+    if (others) el('b', place.team, `+${others}`);
+  }
   const draw = (frame) => {
     // Tant que la planche n'est pas là, rien à peindre : le prochain battement s'en chargera.
     if (sheet.complete && sheet.naturalWidth) {
@@ -83,7 +165,9 @@ export function createTavern({ box, el, button, spriteOptions, open }) {
     }
     for (const agent of shown) {
       // Au repos, la coche « a terminé » laisse la place aux « z » : on voit qu'il se repose.
-      drawSprite(guests.get(agent.id).canvas, agent.status, frame, { ...spriteOptions(agent), ...(agent.status === 'idle' && { mood: null }) });
+      const { canvas, robots } = guests.get(agent.id);
+      drawSprite(canvas, agent.status, frame, { ...spriteOptions(agent), ...(agent.status === 'idle' && { mood: null }) });
+      for (const robot of robots) drawSprite(robot.canvas, 'working', frame, { tool: 'subagent', stage: robot.stage, mood: null });
     }
   };
 
@@ -99,7 +183,9 @@ export function createTavern({ box, el, button, spriteOptions, open }) {
         guests.delete(id);
       }
       agents.forEach((agent, index) => {
-        const { node, name } = guest(agent.id);
+        const seat = guest(agent.id);
+        const { node, name } = seat;
+        setTeam(seat, agent);
         const { x, y, room: width } = spots[index];
         // La position se règle sans déplacer le nœud : un clic en cours n'est pas perdu.
         node.style.left = `${x}%`;
@@ -111,6 +197,7 @@ export function createTavern({ box, el, button, spriteOptions, open }) {
         node.title = `${visible(agent.name)} : ${STATUSES[agent.status].label}`;
         name.textContent = visible(agent.name);
       });
+      showBubble(agents, spots);
       draw(frame);
     },
     animate(frame) {

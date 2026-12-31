@@ -251,6 +251,17 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .room .guest span { position: absolute; z-index: 3; top: 100%; left: 50%; translate: -50% 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 0 4px; border-radius: 3px; border-bottom: 2px solid var(--status); background: #17120ed9; color: #f4e6c8; font: 10px/1.5 ui-monospace, Menlo, monospace; }
 .room .guest:hover span, .room .guest:focus-visible span { background: #f0953c; color: #17120e; }
+/* Les robots des sous-agents : en colonne à droite du héros, qui garde sa taille. */
+.room .robots { position: absolute; z-index: 1; right: -26%; bottom: 36%; width: 56%; display: flex; flex-direction: column; align-items: center; font-style: normal; }
+.room .robots canvas { width: 100%; margin-top: -34%; }
+.room .robots b { order: -1; padding: 0 3px; border-radius: 3px; background: #17120ed9; color: #f4e6c8; font: 700 9px/1.4 ui-monospace, Menlo, monospace; }
+/* La bulle part au-dessus de la première rangée : elle ne recouvre aucun héros. */
+.room .bubble { position: absolute; z-index: 4; bottom: 61%; width: 52%; padding: 7px 9px; border: 2px solid #17120e; border-radius: 8px; background: #f4e6c8; color: #2a190c; font: 11px/1.35 ui-monospace, Menlo, monospace; }
+.room .bubble::after { content: ''; position: absolute; top: 100%; left: clamp(8px, calc(var(--tail) / 52 * 100%), calc(100% - 20px)); translate: -50% 0; border: 6px solid transparent; border-top-color: #f4e6c8; }
+.room .bubble p { margin: 0; overflow-wrap: anywhere; }
+.room .bubble code { display: block; margin-top: 4px; padding: 3px 5px; border-radius: 4px; background: #17120e; color: #f4f6fb; font: inherit; white-space: pre-wrap; word-break: break-all; }
+.room .bubble .choices { display: flex; gap: 5px; margin-top: 5px; }
+.room .bubble button { margin: 0; padding: 3px 8px; color: #f4f6fb; font: 700 11px ui-monospace, Menlo, monospace; }
 
 /* Les boss : un petit monstre en coin de tuile, et sa jauge de vie dans la fiche. */
 .tile { position: relative; }
