@@ -2,8 +2,9 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createHookHandler, buildSnapshot } from './hooks.js';
+import { createAdapters } from './adapters.js';
 import { createSettings } from './settings.js';
-import { STAGES, imagePath, framePaths } from '../public/sprite.js';
+import { STAGES, imagePath, framePaths, toolPaths } from '../public/sprite.js';
 
 // Large : un hook contient le fichier entier quand Claude en écrit un.
 const BODY_LIMIT = 10 * 1024 * 1024;
@@ -17,7 +18,7 @@ const FILES = {
   '/text.js': ['text.js', 'text/javascript'],
   '/grid.js': ['grid.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
-  ...Object.fromEntries(STAGES.flatMap((stage) => [imagePath(stage), ...framePaths(stage)])
+  ...Object.fromEntries([...STAGES.flatMap((stage) => [imagePath(stage), ...framePaths(stage)]), ...toolPaths()]
     .map((path) => [path, [path.slice(1), 'image/png']])),
 };
 
@@ -58,6 +59,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
   let host;
+  const adapters = createAdapters();
   // Le lien finit dans l'historique du navigateur, lisible par un agent :
   // il ne porte qu'un code à usage unique, échangé contre le jeton.
   const codes = new Map(); // code → expiration
@@ -159,7 +161,15 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       return expires > now() ? json(res, { token }) : send(res, 401);
     }
 
-    const { abort } = handler.handle(value, (output) => json(res, output));
+    // Claude parle au desk directement ; Codex et Cursor passent par le relais, qui nomme l'outil.
+    const tool = url.searchParams.get('tool');
+    const translated = tool ? adapters.translate(tool, value) : { events: [value], respond: (output) => output };
+    if (translated.usage) registry.addUsage(translated.usage);
+    const [first, ...others] = translated.events;
+    if (!first) return json(res, {});
+    const { abort } = handler.handle(first, (output) => json(res, translated.respond(output)));
+    // Les événements déduits (fin d'un sous-agent) n'attendent aucune réponse.
+    for (const event of others) handler.handle(event, () => {});
     res.on('close', () => {
       if (!res.writableEnded) abort();
     });

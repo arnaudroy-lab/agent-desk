@@ -9,7 +9,12 @@ export const tileOrder = (agents) => [...agents].sort((a, b) => group(a) - group
 export async function refresh(registry, reader, store) {
   const agents = tileOrder(registry.list());
   const slots = store.place(agents.map((agent) => agent.id));
-  for (const { id } of agents) {
+  for (const { id, tool } of agents) {
+    // Codex et Cursor : pas de journal à lire, leurs compteurs arrivent par les hooks.
+    if (tool && tool !== 'claude') {
+      registry.annotate(id, { pet: store.add(id, registry.takeTokens(id)), slot: slots[id] });
+      continue;
+    }
     const { tokens, context, detail, reply } = await reader.read(id);
     // La taille de la fenêtre n'est pas dans le journal : au-delà de 200 000, c'est forcément 1 million.
     const contextSize = context > 200000 ? 1_000_000 : 200_000;
@@ -30,6 +35,7 @@ export function startTracker(registry, reader, store, { intervalMs = 3000 } = {}
   let timer;
   let stopped = false;
   async function tick() {
+    registry.expire();
     // Un journal illisible ou un disque plein ne doit pas faire tomber le desk.
     await refresh(registry, reader, store).catch((error) => console.error(`Niveaux : ${error.message}`));
     if (!stopped) timer = setTimeout(tick, intervalMs);

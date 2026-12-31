@@ -94,7 +94,7 @@ export function createHookHandler({ registry, pending, hasViewers, onChange = ()
       // Le même outil lancé par un autre agent de la session ne répond pas à cette demande.
       if (!TOOL_DONE.has(name) || item.event.tool_name !== event.tool_name || helper !== event.agent_id) return false;
       // L'entrée d'une question est réécrite avec les réponses : on ne peut pas la comparer.
-      return item.kind === 'question' || isDeepStrictEqual(item.event.tool_input, event.tool_input);
+      return item.kind === 'question' || isDeepStrictEqual(item.event.match ?? item.event.tool_input, event.match ?? event.tool_input);
     });
   }
 

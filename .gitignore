@@ -11,3 +11,6 @@ firmware/vendor/
 /*.png
 /*.zip
 spike/test-folder/
+spike/capture/
+# Images sources des personnages, découpées vers public/heroes
+/heroes/

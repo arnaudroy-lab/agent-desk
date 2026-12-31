@@ -147,3 +147,17 @@ test('une commande accentuée se lit telle quelle et peut donc être autorisée'
   send('OK', 'r1-7');
   assert.equal(calls[0][2].type, 'allow');
 });
+
+test('la tuile nomme l’outil avant le niveau, Claude compris', () => {
+  const { lines } = desk(agent(), agent({ id: 'cx', tool: 'codex' }), agent({ id: 'fin', unseen: true }));
+  assert.deepEqual(of(lines(), 'A').map((line) => line[11]), ['Claude · Niv. 9', 'Codex · Niv. 9', 'Claude · fini']);
+});
+
+test('sans taille de contexte, la fiche montre les compteurs sans jauge', () => {
+  const { lines, send } = desk(agent({ tool: 'cursor', contextSize: 0, contextTokens: 0, context: 0 }));
+  send('SHOW', 'abcdef12');
+  const all = lines();
+  assert.ok(of(all, 'S').some((line) => line[1] === 'TOKENS'));
+  assert.equal(of(all, 'G').length, 0);
+  assert.deepEqual(of(all, 'K').map((line) => line[1]), ['ENTRÉE', 'CACHE LU']);
+});

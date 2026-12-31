@@ -39,6 +39,29 @@ open "mac/build/Agent Desk.app"
 
 L'app lance elle-même le desk : arrête d'abord celui d'un terminal (Ctrl+C). L'icône passe à l'orange et affiche le nombre d'agents qui ont besoin de toi ; « Ouvrir en grand » ouvre la vue complète dans une fenêtre ; « Quitter » arrête le desk. Un clic droit (ou Ctrl+clic) sur l'icône ouvre un menu : « Afficher le desk », « Garder le desk au premier plan », « Ouvrir en grand », « Lancer à l'ouverture de session » (désactivé par défaut) et « Quitter Agent Desk ». Tant qu'elle tourne, les demandes d'autorisation attendent dans le popup : « Répondre dans Claude » les rend à Claude. Reconstruis l'app si le projet ou Node change de place.
 
+## Codex et Cursor
+
+Leurs agents apparaissent dans le même desk, une fois les hooks installés :
+
+```
+node bin/agent-desk.js install codex     # puis, dans Codex, /hooks pour approuver
+node bin/agent-desk.js install cursor
+```
+
+`uninstall codex` ou `uninstall cursor` les retire. Les hooks des autres outils sont conservés.
+
+| Action | Codex | Cursor |
+|---|---|---|
+| Voir, arrêter au prochain outil, envoyer un message | Oui | Oui |
+| Autoriser ou refuser | Oui | Non |
+| Questions à choix, arrêt forcé | Non | Non |
+
+- Les niveaux se calculent sur les tokens reçus depuis l’installation.
+- Le pourcentage de contexte de Codex est approximatif, et Cursor ne le donne pas.
+- Sans nouvelle depuis 30 minutes, un agent Codex ou Cursor au repos est retiré.
+- Chacun a son personnage, avec les huit grades : `public/heroes/codex/` et `public/heroes/cursor/`.
+- Les écrans ESP32 les affichent avec le personnage habituel.
+
 ## Niveaux
 
 Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de sortie de la session (hors cache) : niveau 2 à 62 500 tokens, puis chaque seuil vaut 1,25 fois le précédent (niveau 10 vers 373 000). Le personnage change de grade : Curieux, Apprenti (niveau 5), Développeur (10), Administrateur (15), DevOps (20), Architecte IT (25), Expert Sécurité (30), Maître Tech (40, environ 300 millions de tokens). Une pastille de couleur distingue les projets. Quand un agent travaille, le personnage tape au clavier (quatre poses par grade : `nom.png`, `nom-a.png`, `nom-b.png`, `nom-c.png`, de même taille). Les images sont dans `public/heroes/`. Seuls les compteurs, niveaux et places sont enregistrés, dans `~/.agent-desk/pets.json`.

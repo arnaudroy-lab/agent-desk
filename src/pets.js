@@ -43,6 +43,11 @@ export function createPetStore({ path, levels = () => undefined }) {
       return { tokens: entry.tokens, ...progressFor(entry.tokens, levels()) };
     },
 
+    // Codex et Cursor annoncent des tokens en plus, pas un total.
+    add(id, tokens) {
+      return this.update(id, pet(id).tokens + tokens);
+    },
+
     // L'ordre est décidé par l'appelant : les places se suivent, sans trou.
     place(ids) {
       const slots = {};

@@ -1,7 +1,7 @@
 // L'écran 4 pouces reprend le popup, sans la saisie de texte. Le Mac met tout en forme :
 // la carte ne fait qu'afficher des lignes typées et renvoyer ce que tu touches.
 import { answersFor, keyOf, permissionView } from './board.js';
-import { badgeColor, STATUSES, MOODS, STAGE_LABELS, STARS } from '../public/sprite.js';
+import { badgeColor, STATUSES, MOODS, STAGE_LABELS, STARS, TOOL_LABELS } from '../public/sprite.js';
 import { cells, needsYou, pageCount } from '../public/grid.js';
 
 const AGENT_LIMIT = 48; // trois pages
@@ -102,8 +102,10 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     }
     if (reply) out.push(['S', reply.at ? `DERNIÈRE RÉPONSE · ${ago(reply.at).toUpperCase()}` : 'DERNIÈRE RÉPONSE'], ['T', block(reply.text, REPLY_LIMIT)]);
     if (detail) {
-      out.push(['S', `CONTEXTE · ${count(agent.contextTokens)} / ${count(agent.contextSize)} · ${percent(agent.context)} %`], ['G', percent(agent.context)],
-        ['K', 'ENTRÉE', count(detail.input), 'SORTIE', count(detail.output)], ['K', 'CACHE LU', count(detail.cacheRead), 'CACHE ÉCRIT', count(detail.cacheWrite)]);
+      // Cursor ne dit pas la taille du contexte : les compteurs restent, sans jauge à zéro.
+      if (agent.contextSize) out.push(['S', `CONTEXTE · ${count(agent.contextTokens)} / ${count(agent.contextSize)} · ${percent(agent.context)} %`], ['G', percent(agent.context)]);
+      else out.push(['S', 'TOKENS']);
+      out.push(['K', 'ENTRÉE', count(detail.input), 'SORTIE', count(detail.output)], ['K', 'CACHE LU', count(detail.cacheRead), 'CACHE ÉCRIT', count(detail.cacheWrite)]);
     }
     if (pet) {
       const stage = pet.stage ?? 'curious';
@@ -123,8 +125,9 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     const tiles = list.slice(0, AGENT_LIMIT).map((agent) => {
       const level = `Niv. ${agent.pet?.level ?? 1}`;
       const running = agent.background.length;
+      // L'outil précède le niveau sur chaque tuile, Claude compris : on reconnaît l'agent au même endroit.
       const meta = running ? `arrière-plan${running > 1 ? ` (${running})` : ''}`
-        : `${agent.unseen ? 'fini · ' : ''}${level}${agent.subagents ? ` · ${agent.subagents} s.-ag.` : ''}`;
+        : `${TOOL_LABELS[agent.tool] ?? 'Claude'} · ${agent.unseen ? 'fini' : level}${agent.subagents ? ` · +${agent.subagents}` : ''}`;
       const flags = `${waits(agent) ? 'w' : ''}${needsYou(agent) ? 'n' : ''}`;
       return ['A', keyOf(agent), agent.status, agent.pet?.level ?? 1, agent.pet?.stage ?? 'curious', agent.mood ?? '-',
         badgeColor(agent.cwd).slice(1), percent(agent.context), slots.get(agent.id) ?? 0, flags || '-', line(agent.name, 24), meta];

@@ -1,4 +1,4 @@
-import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES } from './sprite.js';
+import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } from './sprite.js';
 import { DEFAULT_LEVELS, checkLevels, threshold } from './levels.js';
 import { cells, pageCount, needsYou, waitingPages } from './grid.js';
 import { visible } from './text.js';
@@ -74,7 +74,7 @@ function requestView(request) {
     error.textContent = 'Décision non prise en compte : la demande a peut-être déjà été traitée.';
   }
 
-  const passButton = () => controls.push(button(box, 'Répondre dans Claude', '', () => decide({ type: 'pass' })));
+  const passButton = () => controls.push(button(box, `Répondre dans ${appOf(agents.find((a) => a.requests.some((r) => r.id === request.id)))}`, '', () => decide({ type: 'pass' })));
 
   // Fin de tour retenue : la réponse se tape dans le champ du bas, ici on peut seulement le libérer.
   if (request.kind === 'reply') {
@@ -133,7 +133,9 @@ function requestView(request) {
 }
 
 const stageOf = (agent) => agent.pet?.stage ?? 'curious';
-const spriteOptions = (agent) => ({ stage: stageOf(agent), mood: agent.mood });
+const spriteOptions = (agent) => ({ stage: stageOf(agent), mood: agent.mood, tool: agent.tool });
+// Dans quel outil répondre ; Claude est le cas courant.
+const appOf = (agent) => TOOL_LABELS[agent?.tool] ?? 'Claude';
 const levelLabel = (agent) => `Niv. ${agent.pet?.level ?? 1}`;
 const gradeLabel = (agent) => `${levels.stages[STAGES.indexOf(stageOf(agent))]?.name} ${'★'.repeat(STARS[stageOf(agent)])}`;
 const thousands = (n) => `${(n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k`;
@@ -167,11 +169,12 @@ function updateTile(tile, agent) {
   tile.root.setAttribute('aria-pressed', String(selected === agent.id));
   tile.root.title = `${visible(agent.name)} : ${activityLabel(agent)} · ${gradeLabel(agent)}`;
   tile.name.textContent = visible(agent.name);
-  const helpers = agent.subagents ? ` · ${agent.subagents} sous-agent(s)` : '';
+  // Compteur court : avec le nom de l'outil devant, le libellé complet était coupé sur la tuile.
+  const helpers = agent.subagents ? ` · +${agent.subagents}` : '';
   tile.root.dataset.unseen = String(agent.unseen);
   // La place manque sur une tuile : tant qu'une commande tourne, elle remplace le niveau (visible dans la fiche).
   const running = agent.background.length;
-  tile.meta.textContent = running ? `⏳ arrière-plan${running > 1 ? ` (${running})` : ''}` : `${agent.unseen ? 'fini · ' : ''}${levelLabel(agent)}${helpers}`;
+  tile.meta.textContent = running ? `⏳ arrière-plan${running > 1 ? ` (${running})` : ''}` : `${appOf(agent)} · ${agent.unseen ? 'fini' : levelLabel(agent)}${helpers}`;
   tile.root.dataset.background = String(running > 0);
   if (running) tile.root.title += ' · commande en arrière-plan';
   drawSprite(tile.canvas, agent.status, frame, spriteOptions(agent));
@@ -322,7 +325,7 @@ function buildCard(id) {
   });
   return {
     id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, segments, usage, counters, actions, stop, force, helpers, helperList, background, backgroundList,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, background, backgroundList,
   };
 }
 
@@ -381,7 +384,7 @@ function renderPanel() {
   panel.style.setProperty('--project', badgeColor(agent.cwd));
   drawSprite(card.canvas, agent.status, frame, spriteOptions(agent));
   card.name.textContent = visible(agent.name);
-  card.badge.textContent = STATUSES[agent.status].label;
+  card.badge.textContent = agent.status === 'waiting' ? `Attend dans ${appOf(agent)}` : STATUSES[agent.status].label;
   card.project.textContent = visible(agent.cwd.split('/').filter(Boolean).pop() ?? '');
   card.status.textContent = `${activityLabel(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · fini ${ago(agent.finishedAt)}` : ''}`;
   card.cwd.textContent = visible(agent.cwd);
@@ -425,20 +428,22 @@ function renderPanel() {
   const { detail } = agent;
   card.context.box.hidden = !detail;
   if (detail) {
-    card.context.heading.textContent = `Contexte · ${tokens(agent.contextTokens)} / ${tokens(agent.contextSize)} · ${Math.round(agent.context * 100)} %`;
+    // Cursor ne dit pas la taille du contexte : les compteurs restent, sans jauge à zéro.
+    card.bar.hidden = !agent.contextSize;
+    card.context.heading.textContent = agent.contextSize ? `Contexte · ${tokens(agent.contextTokens)} / ${tokens(agent.contextSize)} · ${Math.round(agent.context * 100)} %` : 'Tokens';
     const filled = Math.ceil(agent.context * SEGMENTS);
     card.segments.forEach((segment, index) => segment.classList.toggle('full', index < filled));
     for (const [key, node] of Object.entries(card.counters)) node.textContent = tokens(detail[key]);
   }
 
-  // Claude ne peut recevoir un texte que pendant qu'il travaille.
+  // Un agent ne peut recevoir un texte que pendant qu'il travaille.
   const listening = ['working', 'waiting', 'permission', 'question', 'reply'].includes(agent.status);
   // Au repos le bouton reste là, atténué : absent, on le cherche ; le champ dit pourquoi il est fermé.
   card.talk.hidden = agent.status === 'ended';
   card.talk.classList.toggle('off', !listening);
   if (agent.status === 'ended') card.tell.hidden = true;
   card.input.disabled = card.submit.disabled = !listening;
-  card.input.placeholder = listening ? 'Dis-lui quoi faire ensuite' : 'Au repos : écris-lui dans Claude';
+  card.input.placeholder = listening ? 'Dis-lui quoi faire ensuite' : `Au repos : écris-lui dans ${appOf(agent)}`;
   // Il attend une réponse : le champ s'ouvre seul, une fois, sans voler le focus aux mises à jour suivantes.
   const held = agent.requests.find((request) => request.kind === 'reply');
   if (held && card.opened !== held.id) {

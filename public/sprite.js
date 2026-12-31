@@ -30,6 +30,9 @@ const POSES = ['', '-a', '-b', '-c'];
 const posePath = (stage, pose) => `/heroes/${stage}${pose}.png`;
 // Les images en plus de celle du grade, à servir avec la page.
 export const framePaths = (stage) => POSES.slice(1).map((pose) => posePath(stage, pose));
+// Codex et Cursor ont chacun leur personnage, avec les mêmes grades, dans un sous-dossier de heroes/.
+export const TOOL_LABELS = { codex: 'Codex', cursor: 'Cursor' };
+export const toolPaths = () => Object.keys(TOOL_LABELS).flatMap((tool) => STAGES.flatMap((stage) => POSES.map((pose) => posePath(`${tool}/${stage}`, pose))));
 
 // Signes en haut à droite, sur une grille de 48 cases : assez petits pour ne pas cacher le personnage.
 export const SIGNS = {
@@ -114,12 +117,14 @@ function drawSign(context, sign, frame, statusColor, cell) {
   }
 }
 
-export function drawSprite(canvas, status, frame, { stage = 'curious', mood = null } = {}) {
+export function drawSprite(canvas, status, frame, { stage = 'curious', mood = null, tool = null } = {}) {
   const context = canvas.getContext('2d');
   const size = canvas.width;
   context.clearRect(0, 0, size, size);
   // Toutes chargées d'avance : la première frappe ne clignote pas.
-  const poses = POSES.map((pose) => load(posePath(stage, pose)));
+  // Tant que l'image de son outil n'est pas là, l'agent garde le personnage commun.
+  const own = TOOL_LABELS[tool] && ready(load(posePath(`${tool}/${stage}`, ''))) ? `${tool}/${stage}` : stage;
+  const poses = POSES.map((pose) => load(posePath(own, pose)));
   // Un pas d'animation dure 125 ms : une pose tous les deux pas.
   const posed = poses[status === 'working' ? Math.floor(frame / 2) % poses.length : 0];
   const image = ready(posed) ? posed : poses[0];

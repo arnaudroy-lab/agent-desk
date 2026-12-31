@@ -5,7 +5,7 @@ const STATUS_FROM_LIST = { busy: 'working', idle: 'idle', waiting: 'waiting' };
 const ACTIVITY_LIMIT = 120;
 const MOODS = {
   Read: 'read', Grep: 'read', Glob: 'read', Edit: 'edit', Write: 'edit', NotebookEdit: 'edit',
-  WebFetch: 'web', WebSearch: 'web', Agent: 'delegate', Task: 'delegate',
+  WebFetch: 'web', WebSearch: 'web', Agent: 'delegate', Task: 'delegate', apply_patch: 'edit', collaborationspawn_agent: 'delegate',
 };
 
 function describe(event) {
@@ -21,7 +21,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   const agents = new Map();
   const listeners = [];
 
-  const publicView = ({ listed, endedAt, helpers, background, ...agent }) => ({
+  const publicView = ({ listed, endedAt, helpers, background, newTokens, ...agent }) => ({
     ...agent, background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
   });
   const list = () => [...agents.values()].map(publicView);
@@ -30,7 +30,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   function ensure(id, cwd = '') {
     let agent = agents.get(id);
     if (!agent) {
-      agent = { id, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), background: new Map() };
+      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), background: new Map() };
       agents.set(id, agent);
     }
     return agent;
@@ -92,6 +92,14 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       const known = agents.has(event.session_id);
       const agent = ensure(event.session_id, event.cwd);
       const name = event.hook_event_name;
+      // Codex et Cursor n'ont pas de journal lu par le desk : l'outil et la dernière réponse viennent des hooks.
+      if (event.tool) {
+        agent.tool = event.tool;
+        agent.updatedAt = now();
+        if (name === 'Stop' && !event.agent_id && typeof event.last_assistant_message === 'string') {
+          agent.reply = { text: event.last_assistant_message.slice(0, 4000), at: now() };
+        }
+      }
       // Un sous-agent peut démarrer ou finir alors que l'agent principal est au repos : son état ne change pas.
       if (name === 'SubagentStart' || name === 'SubagentStop') {
         const count = agent.helpers.size;
@@ -122,6 +130,39 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
         if (event.tool_name) changes.activity = describe(event);
       }
       if (assign(agent, changes) || helped || backgrounded || !known) emit();
+    },
+
+    // Compteurs de Codex et de Cursor, annoncés au fil de l'eau.
+    addUsage({ id, tool, cwd, context, input, output, cacheRead, cacheWrite }) {
+      const agent = ensure(id, cwd);
+      const before = agent.detail ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+      agent.tool = tool;
+      agent.updatedAt = now();
+      agent.newTokens += input + output;
+      agent.detail = { input: before.input + input, output: before.output + output, cacheRead: before.cacheRead + cacheRead, cacheWrite: before.cacheWrite + cacheWrite };
+      // Sans taille de contexte connue (Cursor), rien n'est affiché à ce titre.
+      const tokens = context ?? agent.contextTokens ?? 0;
+      const size = !tokens ? 0 : tokens > 200000 ? 1_000_000 : 200_000;
+      Object.assign(agent, { contextTokens: tokens, contextSize: size, context: size ? tokens / size : 0 });
+      emit();
+    },
+
+    takeTokens(id) {
+      const agent = agents.get(id);
+      const tokens = agent?.newTokens ?? 0;
+      if (agent) agent.newTokens = 0;
+      return tokens;
+    },
+
+    // Ni Codex ni Cursor n'annoncent sûrement leur fermeture : un long silence au repos en tient lieu.
+    expire(idleMs = 30 * 60000) {
+      let changed = false;
+      for (const agent of agents.values()) {
+        const silent = agent.tool !== 'claude' && agent.status === 'idle' && now() - agent.updatedAt > idleMs;
+        const over = agent.tool !== 'claude' && agent.endedAt !== null && now() - agent.endedAt > endedTtlMs;
+        if (silent || over) changed = agents.delete(agent.id);
+      }
+      if (changed) emit();
     },
 
     syncSessions(sessions) {
