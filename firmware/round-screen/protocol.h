@@ -12,6 +12,20 @@ struct Agent {
   char stage[12];
   char key[9];
   char name[25];
+  char tool[8];  // vide pour Claude
+};
+
+#define TEAM_SHOWN 4
+struct Member {
+  char stage[12];
+  bool done;
+  char type[17];
+};
+struct Team {
+  char key[9];
+  int total;
+  int count;
+  Member members[TEAM_SHOWN];
 };
 
 struct Request {
@@ -30,6 +44,9 @@ struct Board {
   int count;
   int requestCount;
   bool open;  // la dernière demande a été gardée : ses choix peuvent la suivre
+  Team teams[MAX_AGENTS];
+  int teamCount;
+  std::string tools;  // « clé:outil » des agents qui ne sont pas Claude, séparés par des tabulations
 };
 
 static inline void copyField(char *to, size_t size, const char *from, size_t length) {
@@ -81,16 +98,62 @@ static inline void parseAgents(const char *line, Board &next) {
         && cut(from, stop, ':', agent.stage, sizeof agent.stage) && cut(from, stop, ':', agent.key, sizeof agent.key)) {
       agent.level = atoi(level);
       copyField(agent.name, sizeof agent.name, from, stop - from);
+      agent.tool[0] = 0;
+      const std::string mark = std::string("\t") + agent.key + ":";
+      const size_t at = next.tools.find(mark);
+      if (at != std::string::npos) {
+        const size_t begin = at + mark.size(), until = next.tools.find('\t', begin);
+        const size_t size = (until == std::string::npos ? next.tools.size() : until) - begin;
+        copyField(agent.tool, sizeof agent.tool, next.tools.c_str() + begin, size);
+      }
       next.count++;
     }
     field = end;
   }
 }
 
+static inline void parseTeam(const char *from, Board &next) {
+  if (next.teamCount >= MAX_AGENTS) return;
+  Team &team = next.teams[next.teamCount];
+  const char *end = from + strlen(from);
+  char total[6];
+  if (!cut(from, end, '\t', team.key, sizeof team.key) || !cut(from, end, '\t', total, sizeof total)) return;
+  team.total = atoi(total);
+  team.count = 0;
+  while (from < end && team.count < TEAM_SHOWN) {
+    const char *stop = (const char *)memchr(from, '\t', end - from);
+    if (!stop) stop = end;
+    Member &member = team.members[team.count];
+    const char *field = from;
+    char done[2];
+    if (cut(field, stop, ':', member.stage, sizeof member.stage) && cut(field, stop, ':', done, sizeof done)) {
+      member.done = done[0] == '1';
+      copyField(member.type, sizeof member.type, field, stop - field);
+      team.count++;
+    }
+    from = stop + 1;
+  }
+  next.teamCount++;
+}
+
+static inline const Team *teamFor(const Board &board, const char *key) {
+  for (int i = 0; i < board.teamCount; i++)
+    if (strcmp(board.teams[i].key, key) == 0) return &board.teams[i];
+  return NULL;
+}
+
 // Ajoute une ligne à la trame en cours. Vrai quand la ligne « AD1 » la termine : « next » est alors complet.
 static inline bool parseLine(const char *line, Board &next) {
   if (strncmp(line, "RQ\t", 3) == 0) {
     parseRequest(line + 3, next);
+    return false;
+  }
+  if (strncmp(line, "TL\t", 3) == 0) {
+    next.tools = line + 2;
+    return false;
+  }
+  if (strncmp(line, "SA\t", 3) == 0) {
+    parseTeam(line + 3, next);
     return false;
   }
   if (strncmp(line, "Q\t", 2) == 0 || strncmp(line, "O\t", 2) == 0) {

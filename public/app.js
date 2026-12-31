@@ -1,6 +1,6 @@
 import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } from './sprite.js';
 import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js';
-import { createTeamView } from './team.js';
+import { createTeamView, memberRow } from './team.js';
 import { cells, pageCount, needsYou, waitingPages } from './grid.js';
 import { visible } from './text.js';
 
@@ -261,13 +261,8 @@ function buildCard(id) {
   const cwd = el('p', state.box, '', 'muted');
   const activity = el('p', state.box, '', 'muted');
   const helpers = section('Sous-agents');
-  const helperList = el('ul', helpers.box, '', 'helpers');
-  button(helpers.box, 'Équipe', 'team-open', () => {
-    // En grand : on la remet à sa place ; en popup : on l'ouvre par-dessus.
-    for (const helper of teamIds) dismissed.delete(helper);
-    syncTeam();
-    if (!team.docked) team.open(id, agents);
-  });
+  const helperList = el('ul', helpers.box, '', 'members');
+  button(helpers.box, 'Équipe', 'team-open', () => team.open(id, agents));
   const background = section('Commandes en arrière-plan');
   const backgroundList = el('ul', background.box, '', 'helpers');
   // Les demandes passent avant la réponse : c'est ce qui attend une action.
@@ -333,7 +328,7 @@ function buildCard(id) {
   });
   return {
     id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, background, backgroundList,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList,
   };
 }
 
@@ -346,40 +341,20 @@ function markSeen(agent) {
   post('/api/seen', { sessionId: agent.id });
 }
 
-// L'app Mac élargit sa grande fenêtre tant qu'une fiche (et l'équipe) est ouverte, pour ne pas cacher la grille.
-let told = 'false false';
-function tellApp(shown, beside) {
-  if (`${shown} ${beside}` === told) return;
-  told = `${shown} ${beside}`;
-  window.webkit?.messageHandlers?.desk?.postMessage({ panel: shown, team: beside });
+// L'app Mac élargit sa grande fenêtre tant qu'une fiche est ouverte, pour ne pas cacher la grille.
+let panelShown = false;
+function tellApp(shown) {
+  if (shown === panelShown) return;
+  panelShown = shown;
+  window.webkit?.messageHandlers?.desk?.postMessage({ panel: shown });
 }
-
-// Au-delà du format popup, l'équipe se range toute seule à droite de la fiche ; il faut la place des deux.
-const bigWindow = window.matchMedia('(min-width: 521px)');
-const DOCK_WIDTH = 920;
-// Sous-agents dont on a masqué l'équipe : elle ne revient que pour un nouveau.
-const dismissed = new Set();
-let teamIds = [];
-
-function syncTeam() {
-  const agent = agents.find((a) => a.id === selected);
-  teamIds = agent ? [...agent.helpers, ...(agent.departed ?? [])].map((h) => h.id) : [];
-  const wanted = bigWindow.matches && teamIds.some((helper) => !dismissed.has(helper));
-  tellApp(Boolean(agent), wanted);
-  const dock = wanted && window.innerWidth >= DOCK_WIDTH;
-  document.body.classList.toggle('team-docked', dock);
-  if (dock) {
-    if (team.docked && team.id === agent.id) team.render(agents);
-    else team.open(agent.id, agents, true);
-  } else if (team.docked) team.close();
-}
-window.addEventListener('resize', () => syncTeam());
 
 // Le panneau glisse hors de l'écran avant d'être vidé. La durée suit celle du CSS.
 const SLIDE_MS = 220;
 let closing = 0;
 
 function closePanel() {
+  tellApp(false);
   if (!card) return void (panel.hidden = true);
   card = null;
   panel.classList.add('closing');
@@ -401,6 +376,7 @@ function renderPanel() {
   clearTimeout(closing);
   panel.classList.remove('closing');
   panel.hidden = false;
+  tellApp(true);
   if (card?.id !== agent.id) {
     card = buildCard(agent.id);
     panel.replaceChildren(card.root);
@@ -420,14 +396,10 @@ function renderPanel() {
   // Les finis restent listés, grisés, à la suite de ceux qui travaillent.
   const party = [...agent.helpers, ...(agent.departed ?? [])];
   card.helpers.box.hidden = !party.length;
-  card.helpers.heading.textContent = `Sous-agents · ${party.length}`;
-  card.helperList.replaceChildren(...party.map((helper) => {
-    const item = el('li', null, '', helper.endedAt ? 'gone' : '');
-    el('strong', item, helper.type);
-    el('span', item, helper.endedAt ? ` · fini ${ago(helper.endedAt)}` : ` · lancé ${ago(helper.startedAt)}`, 'muted');
-    el('p', item, helper.activity || (helper.endedAt ? 'Mission accomplie' : 'Démarre'), 'muted');
-    return item;
-  }));
+  card.helpers.heading.textContent = `Équipe · ${party.length}`;
+  const rows = party.map((helper) => memberRow({ el, visible, ago }, helper));
+  card.sprites = rows.map((row) => row.sprite);
+  card.helperList.replaceChildren(...rows.map((row) => row.node));
 
   card.background.box.hidden = !agent.background.length;
   card.backgroundList.replaceChildren(...agent.background.map((task) => {
@@ -729,7 +701,6 @@ function render() {
   document.title = waiting ? `(${waiting}) Agent Desk` : 'Agent Desk';
   // Dans l'app Mac, le nombre s'affiche à côté de l'icône de la barre des menus.
   window.webkit?.messageHandlers?.desk?.postMessage(waiting);
-  syncTeam();
 }
 
 for (const [name, node] of Object.entries(viewButtons)) {
@@ -771,10 +742,7 @@ async function connect() {
     team.render(agents);
   };
 }
-const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions, onDismiss: () => {
-  for (const helper of teamIds) dismissed.add(helper);
-  syncTeam();
-} });
+const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 connect();
 
 setInterval(() => {
@@ -785,10 +753,8 @@ setInterval(() => {
   for (const { canvas, key, tool } of heroes) drawSprite(canvas, 'working', frame, { stage: key, mood: null, tool });
   const shown = card && agents.find((a) => a.id === card.id);
   if (shown) drawSprite(card.canvas, shown.status, frame, spriteOptions(shown));
+  for (const { canvas, status, options } of shown ? card.sprites : []) drawSprite(canvas, status, frame, options);
   team.animate(frame);
   // Une fois par seconde : les robots partis s'effacent sans attendre un nouvel événement du desk.
-  if (frame % 8 === 0) {
-    team.render(agents);
-    syncTeam();
-  }
+  if (frame % 8 === 0) team.render(agents);
 }, 125); // le rythme de la frappe au clavier

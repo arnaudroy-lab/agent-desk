@@ -45,6 +45,9 @@ static unsigned long lastFrame = 0;
 static unsigned long swipedAt = 0;
 
 static lv_obj_t *ring, *hero, *stateLabel, *nameLabel, *infoLabel;
+static lv_obj_t *teamBox;
+static char teamKey[9] = "";  // agent dont l'équipe est à l'écran
+static std::string teamShown;
 static lv_obj_t *titleLabel, *bodyLabel, *allowButton, *denyButton, *endButton, *choiceList;
 
 struct Choice { std::string label, description; };
@@ -207,6 +210,38 @@ static void buildChoices() {
   if (step) listButton("Precedente", 0x2a2f3a, onBackQuestion);
 }
 
+// L'équipe : un robot par sous-agent, en deux colonnes. Les finis sont atténués.
+static void buildTeam(const Team &team, const char *name) {
+  lv_obj_clean(teamBox);
+  const auto caption = [&](const lv_font_t *font, uint32_t color, lv_coord_t width, lv_coord_t x, lv_coord_t y, const char *value) {
+    lv_obj_t *node = lv_label_create(teamBox);
+    lv_obj_set_style_text_font(node, font, 0);
+    lv_obj_set_style_text_color(node, lv_color_hex(color), 0);
+    lv_obj_set_style_text_align(node, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_size(node, width, lv_font_get_line_height(font));
+    lv_label_set_long_mode(node, LV_LABEL_LONG_DOT);
+    lv_label_set_text(node, value);
+    lv_obj_align(node, LV_ALIGN_CENTER, x, y);
+  };
+  caption(&lv_font_montserrat_20, 0xf0953c, 240, 0, -150, name);
+  for (int i = 0; i < team.count; i++) {
+    const Member &member = team.members[i];
+    // Un membre seul, ou le troisième sans quatrième, se place au milieu.
+    const bool alone = team.count == 1 || (team.count == 3 && i == 2);
+    const lv_coord_t x = alone ? 0 : (i % 2 ? 78 : -78);
+    const lv_coord_t y = team.count <= 2 ? -20 : (i < 2 ? -78 : 46);
+    lv_obj_t *image = lv_img_create(teamBox);
+    lv_img_set_src(image, robotFor(member.stage));
+    lv_obj_align(image, LV_ALIGN_CENTER, x, y);
+    if (member.done) lv_obj_set_style_img_opa(image, LV_OPA_40, 0);
+    caption(&lv_font_montserrat_14, member.done ? 0x8b93a1 : 0xf4f6fb, 140, x, y + 50, member.type);
+  }
+  char total[32];
+  if (team.total > team.count) snprintf(total, sizeof total, "+%d autres", team.total - team.count);
+  else snprintf(total, sizeof total, "Glisse vers le bas");
+  caption(&lv_font_montserrat_14, 0x8b93a1, 180, 0, 156, total);
+}
+
 static void draw() {
   if (shown >= board.count) shown = 0;
   const bool live = connected() && board.count;
@@ -218,6 +253,19 @@ static void draw() {
   if (strcmp(ref, visibleRef) != 0) {
     strcpy(visibleRef, ref);
     visibleSince = millis();
+  }
+
+  // Une demande à traiter ferme l'équipe : elle ne doit jamais rester cachée dessous.
+  const Team *team = live && !request && strcmp(teamKey, board.agents[shown].key) == 0 ? teamFor(board, teamKey) : NULL;
+  if (!team) teamKey[0] = 0;
+  visible(teamBox, team != NULL);
+  if (team) {
+    std::string now = std::string(team->key) + std::to_string(team->total);
+    for (int i = 0; i < team->count; i++) now += std::string(team->members[i].stage) + (team->members[i].done ? "1" : "0") + team->members[i].type;
+    if (now != teamShown) {
+      teamShown = now;
+      buildTeam(*team, board.agents[shown].name);
+    }
   }
 
   const bool permission = request && strcmp(request->kind, "permission") == 0;
@@ -250,10 +298,10 @@ static void draw() {
     }
   }
 
-  visible(hero, live && !asking);
-  visible(stateLabel, !asking);
-  visible(nameLabel, true);
-  visible(infoLabel, !asking && !reply);
+  visible(hero, live && !asking && !team);
+  visible(stateLabel, !asking && !team);
+  visible(nameLabel, !team);
+  visible(infoLabel, !asking && !reply && !team);
   visible(titleLabel, asking && !choosing);
   visible(bodyLabel, asking && !choosing);
   visible(endButton, reply && pending);
@@ -272,14 +320,17 @@ static void draw() {
 
   const Agent &agent = board.agents[shown];
   const Status &status = statusOf(agent.status);
-  lv_img_set_src(hero, heroFor(agent.stage));
+  lv_img_set_src(hero, heroFor(agent.tool, agent.stage));
   lv_obj_set_style_border_color(ring, lv_color_hex(status.color), 0);
   lv_label_set_text(stateLabel, status.label);
   lv_obj_set_style_text_color(stateLabel, lv_color_hex(status.color), 0);
   lv_label_set_text(nameLabel, agent.name);
   lv_obj_set_width(nameLabel, choosing ? 200 : asking ? 240 : 270);
   lv_obj_align(nameLabel, LV_ALIGN_CENTER, 0, asking ? -132 : 80);
-  if (strcmp(agent.status, "working") == 0)
+  const Team *members = teamFor(board, agent.key);
+  if (members)
+    lv_label_set_text_fmt(infoLabel, "Niv. %d  -  %d/%d\nGlisse : equipe (%d)", agent.level, shown + 1, board.count, members->total);
+  else if (strcmp(agent.status, "working") == 0)
     lv_label_set_text_fmt(infoLabel, "Niv. %d  -  %d/%d\nAppui long : arreter", agent.level, shown + 1, board.count);
   else
     lv_label_set_text_fmt(infoLabel, "Niv. %d  -  %d/%d", agent.level, shown + 1, board.count);
@@ -357,7 +408,7 @@ static void onDeny(lv_event_t *) { answer("NO"); }
 static void onEnd(lv_event_t *) { answer("END"); }
 
 static void onHoldScreen(lv_event_t *) {
-  if (!board.count || currentRequest() || !deliberate()) return;
+  if (!board.count || teamKey[0] || currentRequest() || !deliberate()) return;
   if (strcmp(board.agents[shown].status, "working") != 0) return;
   Serial.printf("STOP\t%s\n", board.agents[shown].key);
   lv_label_set_text(infoLabel, "Arret demande...");
@@ -366,6 +417,15 @@ static void onHoldScreen(lv_event_t *) {
 // Vers la gauche : agent suivant ; vers la droite : le précédent. Un simple toucher ne fait rien.
 static void onSwipe(lv_event_t *) {
   const lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_get_act());
+  // Vers le haut : l'équipe de l'agent affiché ; vers le bas : retour.
+  if (board.count && (direction == LV_DIR_TOP || direction == LV_DIR_BOTTOM)) {
+    lv_indev_wait_release(lv_indev_get_act());
+    if (direction == LV_DIR_TOP && !currentRequest() && teamFor(board, board.agents[shown].key)) strcpy(teamKey, board.agents[shown].key);
+    else teamKey[0] = 0;
+    swipedAt = millis();
+    draw();
+    return;
+  }
   if (!board.count || (direction != LV_DIR_LEFT && direction != LV_DIR_RIGHT)) return;
   // Un seul agent par geste : ce qui apparaît sous le doigt (liste, boutons) ne doit pas le recompter.
   lv_indev_wait_release(lv_indev_get_act());
@@ -389,6 +449,8 @@ static void readSerial() {
     apply(incoming);
     incoming.requestCount = 0;
     incoming.open = false;
+    incoming.teamCount = 0;
+    incoming.tools.clear();
     lastFrame = millis();
     draw();
   }
@@ -456,6 +518,14 @@ static void build() {
   denyButton = button("Refuser", 0x8f2d31, -70, 92, 128, onDeny, LV_EVENT_CLICKED);
   allowButton = button("Maintenir : OK", 0x1f7a45, 70, 92, 128, onAllow, LV_EVENT_LONG_PRESSED);
   endButton = button("Arreter maintenant", 0x2a2f3a, 0, 128, 200, onEnd, LV_EVENT_CLICKED);
+
+  teamBox = lv_obj_create(screen);
+  lv_obj_remove_style_all(teamBox);
+  lv_obj_set_size(teamBox, 384, 384);
+  lv_obj_center(teamBox);
+  // Décor seulement : le glissement doit atteindre l'écran.
+  lv_obj_clear_flag(teamBox, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(teamBox, LV_OBJ_FLAG_HIDDEN);
 
   choiceList = lv_obj_create(screen);
   lv_obj_remove_style_all(choiceList);

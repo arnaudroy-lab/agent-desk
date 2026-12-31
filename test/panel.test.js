@@ -42,7 +42,7 @@ test('la fiche ne part que pour l’agent ouvert, avec ses sections', () => {
   send('SHOW', 'abcdef12');
   const all = lines();
   assert.equal(of(all, 'D').length, 1);
-  assert.deepEqual(of(all, 'S').map((l) => l[1].split(' · ')[0]), ['ÉTAT', 'SOUS-AGENTS', 'DERNIÈRE RÉPONSE', 'CONTEXTE']);
+  assert.deepEqual(of(all, 'S').map((l) => l[1].split(' · ')[0]), ['ÉTAT', 'ÉQUIPE', 'DERNIÈRE RÉPONSE', 'CONTEXTE']);
   assert.match(panel.frame(), /Voilà\x1fc’est fini/);
   assert.deepEqual(of(all, 'K'), [['K', 'ENTRÉE', '1,0 k', 'SORTIE', '2,0 k'], ['K', 'CACHE LU', '3', 'CACHE ÉCRIT', '4']]);
   assert.doesNotMatch(panel.frame(), /autre/);
@@ -160,4 +160,15 @@ test('sans taille de contexte, la fiche montre les compteurs sans jauge', () => 
   assert.ok(of(all, 'S').some((line) => line[1] === 'TOKENS'));
   assert.equal(of(all, 'G').length, 0);
   assert.deepEqual(of(all, 'K').map((line) => line[1]), ['ENTRÉE', 'CACHE LU']);
+});
+
+test('chaque tuile dit son outil, et les sous-agents partent avec leur robot, finis compris', () => {
+  const helper = (id, actions, extra = {}) => ({ id, type: id, activity: 'Lit a.js', actions, startedAt: 0, ...extra });
+  const { lines, send } = desk(agent({ tool: 'codex', helpers: [helper('Explore', 12)], subagents: 1, departed: [helper('Plan', 0, { endedAt: 9000 })] }));
+  assert.equal(of(lines(), 'A')[0][12], 'codex');
+  send('SHOW', 'abcdef12');
+  const all = lines();
+  assert.ok(of(all, 'S').some((line) => line[1] === 'ÉQUIPE · 2'));
+  assert.deepEqual(of(all, 'H').map((line) => [line[1], line[4], line[5]]), [['Explore', 'developer', '0'], ['Plan', 'curious', '1']]);
+  assert.match(of(all, 'H')[1][2], /durée 9 s/);
 });

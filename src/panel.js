@@ -3,6 +3,7 @@
 import { answersFor, keyOf, permissionView } from './board.js';
 import { badgeColor, STATUSES, MOODS, STAGE_LABELS, STARS, TOOL_LABELS } from '../public/sprite.js';
 import { cells, needsYou, pageCount } from '../public/grid.js';
+import { helperStage } from '../public/levels.js';
 
 const AGENT_LIMIT = 48; // trois pages
 const READ_MS = 1000;
@@ -58,6 +59,10 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     if (minutes < 1) return 'à l’instant';
     return minutes < 60 ? `il y a ${minutes} min` : `il y a ${Math.round(minutes / 60)} h`;
   };
+  const lasted = ({ startedAt, endedAt }) => {
+    const seconds = Math.max(0, Math.round((endedAt - startedAt) / 1000));
+    return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+  };
   const activityOf = (agent) => {
     const mood = agent.status === 'working' || (agent.status === 'idle' && agent.mood === 'done') ? MOODS[agent.mood] : null;
     return mood ?? STATUSES[agent.status].label;
@@ -92,9 +97,16 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     out.push(['S', 'ÉTAT'], ['B', line(`${activityOf(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · fini ${ago(agent.finishedAt)}` : ''}`)],
       ['M', line(agent.cwd)], ['M', line(agent.activity)]);
     if (agent.queued) out.push(['M', line(`Partira à sa prochaine étape : ${agent.queued}`)]);
-    if (agent.helpers.length) {
-      out.push(['S', `SOUS-AGENTS · ${agent.helpers.length}`]);
-      for (const helper of agent.helpers.slice(0, 6)) out.push(['H', line(helper.type, 40), `lancé ${ago(helper.startedAt)}`, line(helper.activity || 'Démarre')]);
+    // Les finis suivent ceux qui travaillent, comme sur le desk.
+    const team = [...agent.helpers, ...(agent.departed ?? [])];
+    if (team.length) {
+      out.push(['S', `ÉQUIPE · ${team.length}`]);
+      for (const helper of team.slice(0, 6)) {
+        const done = Boolean(helper.endedAt);
+        const when = done ? `durée ${lasted(helper)}` : `lancé ${ago(helper.startedAt)}`;
+        out.push(['H', line(helper.type, 40), `${helper.actions ?? 0} action${helper.actions > 1 ? 's' : ''} · ${when}`,
+          line(helper.activity || (done ? 'Mission accomplie' : 'Démarre')), helperStage(helper.actions ?? 0), done ? 1 : 0]);
+      }
     }
     if (agent.background.length) {
       out.push(['S', 'COMMANDES EN ARRIÈRE-PLAN']);
@@ -130,7 +142,7 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
         : `${TOOL_LABELS[agent.tool] ?? 'Claude'} · ${agent.unseen ? 'fini' : level}${agent.subagents ? ` · +${agent.subagents}` : ''}`;
       const flags = `${waits(agent) ? 'w' : ''}${needsYou(agent) ? 'n' : ''}`;
       return ['A', keyOf(agent), agent.status, agent.pet?.level ?? 1, agent.pet?.stage ?? 'curious', agent.mood ?? '-',
-        badgeColor(agent.cwd).slice(1), percent(agent.context), slots.get(agent.id) ?? 0, flags || '-', line(agent.name, 24), meta];
+        badgeColor(agent.cwd).slice(1), percent(agent.context), slots.get(agent.id) ?? 0, flags || '-', line(agent.name, 24), meta, agent.tool ?? 'claude'];
     });
     const open = opened();
     const all = [['AD2', holdSeconds(), ...counts], ...tiles, ...(open ? detailLines(open) : []), ['FIN']];

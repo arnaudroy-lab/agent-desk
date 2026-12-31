@@ -30,6 +30,8 @@ node bin/agent-desk.js uninstall
 
 ![La grande fenêtre : la grille et la fiche côte à côte](docs/images/app-fenetre.png)
 
+![La fiche d’un agent et son équipe : un robot par sous-agent](docs/images/app-equipe.png)
+
 *Agents de démonstration.*
 
 ```bash
@@ -79,7 +81,7 @@ Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de s
 - Une commande lancée en arrière-plan est signalée sur la tuile (« ⏳ arrière-plan ») et détaillée dans la fiche, jusqu'à sa fin.
 - Le bouton ⚙ ouvre les réglages. Les onglets **Claude**, **Codex** et **Cursor** règlent chacun leur barème : tokens du niveau 2, multiplicateur, nom et niveau de chaque grade.
 - L'onglet **Hooks** montre l'état des trois installations et permet d'installer, mettre à jour ou retirer. Une confirmation affiche le fichier et les événements avant d'écrire, et une sauvegarde est créée.
-- Dans la fiche d'un agent qui a des sous-agents, **Équipe** ouvre une vue façon jeu de rôle : PV (contexte restant), XP (niveau suivant) et un robot par sous-agent, qui sort de l'œuf puis grandit avec ses actions. Un sous-agent fini reste affiché, grisé, jusqu’à ton prochain message. En grande fenêtre, elle se range toute seule à droite de la fiche (✕ la masque jusqu’au prochain sous-agent). Images dans `public/heroes/subagent/`.
+- Dans la fiche d'un agent qui a des sous-agents, **Équipe** ouvre une vue façon jeu de rôle : PV (contexte restant), XP (niveau suivant) et un robot par sous-agent, qui sort de l'œuf puis grandit avec ses actions. Un sous-agent fini reste affiché, grisé, jusqu’à ton prochain message. Images dans `public/heroes/subagent/`.
 - « Arrêter » agit tout de suite si l'agent attend une réponse, sinon à son prochain outil. Il bloque ensuite tous les outils, sous-agents compris, jusqu'à ton prochain message. Il ne coupe ni une réflexion ni une commande en cours.
 - « Arrêt forcé » coupe le processus de la session, après confirmation.
 - En mode auto, seules les actions que Claude aurait demandées arrivent au desk.
@@ -103,12 +105,17 @@ npm test
 
 *Rendu en simulateur, avec des agents de démonstration.*
 
+![L’équipe d’un agent sur l’écran rond et dans la fiche du 4 pouces](docs/images/ecrans-equipe.png)
+
 La carte Waveshare ESP32-S3-Touch-LCD-1.46, branchée en USB, affiche un agent à la fois : personnage, état, nom et niveau. Un glissement vers la gauche passe au suivant, vers la droite au précédent, un agent qui a besoin de toi passe devant, sinon celui qui vient de se mettre au travail. Elle permet aussi d'agir :
 
 - **Autorisation :** la commande s'affiche, avec « Refuser » et « Autoriser » (appui maintenu). Si elle ne tient pas en entier (plus de 200 caractères, plus de 6 lignes, accents ou caractères spéciaux), la carte ne propose que « Refuser » : à voir sur le Mac.
 - **Questions :** une à la fois, avec cases à cocher (plusieurs choix) ou ronds (un seul), puis « Suivant » ou « Envoyer ». La liste défile au doigt. Un libellé trop long ou dans un autre alphabet renvoie vers le Mac ; la saisie libre aussi.
 - **Fin de tour :** « Arrêter maintenant » libère un agent retenu.
 - **Arrêter :** appui long sur un agent au travail.
+- **Équipe :** un glissement vers le haut montre jusqu'à quatre sous-agents en robots (atténués une fois finis), vers le bas revient à l'agent.
+
+Le personnage suit l'outil : Claude, Codex ou Cursor.
 
 Elle reçoit les noms, états et niveaux, et le texte d'une commande seulement quand celle-ci attend ton accord : jamais les réponses de Claude. Un programme de ton Mac capable d'écrire sur le port USB pourrait fausser ce que l'écran montre : débranche la carte si tu fais tourner des agents auxquels tu ne fais pas confiance.
 
@@ -126,7 +133,7 @@ Elle reçoit les noms, états et niveaux, et le texte d'une commande seulement q
 La carte Guition ESP32-4848S040 reprend le popup, sans la saisie de texte. **Ce programme n'a pas encore été essayé sur la carte**, seulement dans un simulateur sur le Mac.
 
 - **Grille :** seize agents par page, personnages animés et signes, compteurs, « Tous » ou « Besoin de toi », réglage « Attente ». Au-delà de seize, fais glisser vers les côtés ou touche un point en bas ; un point orange signale quelqu'un qui attend. Trois pages au plus (48 agents).
-- **Fiche :** toucher une tuile l'ouvre ; état, sous-agents, commandes en arrière-plan, dernière réponse, contexte et niveau. Glisser passe à l'agent suivant.
+- **Fiche :** toucher une tuile l'ouvre ; état, équipe (un robot par sous-agent, six au plus), commandes en arrière-plan, dernière réponse, contexte et niveau. Glisser passe à l'agent suivant.
 - **Actions :** autoriser (appui maintenu, après avoir lu la commande jusqu'en bas), refuser, répondre aux questions à choix, « Répondre dans Claude », « Arrêter maintenant », arrêter, arrêt forcé avec confirmation.
 - **Style :** celui de l'app, avec ses polices et les accents.
 - **Choix multiples :** cases à cocher quand plusieurs réponses sont possibles, ronds quand une seule compte.

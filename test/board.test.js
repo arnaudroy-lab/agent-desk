@@ -176,3 +176,13 @@ test('un choix illisible sur l’écran rond se fait sur le Mac', () => {
     assert.ok(second.startsWith('AD1'));
   }
 });
+
+test('l’outil et l’équipe arrivent sur des lignes à part, que l’ancien programme ignore', () => {
+  const helper = (actions, extra = {}) => ({ id: 'h', type: 'Explore : é', actions, ...extra });
+  const base = { id: 'abcdef123456', name: 'api', status: 'working', requests: [] };
+  const lines = boardFrame({ agents: [{ ...base, tool: 'cursor', helpers: [helper(50)], departed: [helper(1, { endedAt: 1 }), helper(1, { endedAt: 2 }), helper(1, { endedAt: 3 }), helper(1, { endedAt: 4 })] }] }).trimEnd().split('\n');
+  assert.equal(lines[0], 'TL\tabcdef12:cursor');
+  assert.equal(lines[1], 'SA\tabcdef12\t5\tmaster:0:Explore e\tapprentice:1:Explore e\tapprentice:1:Explore e\tapprentice:1:Explore e');
+  assert.ok(lines[2].startsWith('AD1\t'));
+  assert.equal(boardFrame({ agents: [base] }).split('\n').length, 2);
+});

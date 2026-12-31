@@ -5,10 +5,29 @@ import { drawSprite } from './sprite.js';
 // Capacité des jauges, en cases : une barre pixel se lit d'un coup d'œil.
 const CELLS = 20;
 
-export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions, onDismiss }) {
+const lasted = ({ startedAt, endedAt }) => {
+  const seconds = Math.max(0, Math.round((endedAt - startedAt) / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+};
+
+// La ligne d'un sous-agent, la même que sur l'écran 4 pouces : filet de couleur, robot, puis trois lignes.
+export function memberRow({ el, visible, ago }, helper) {
+  const gone = Boolean(helper.endedAt);
+  const node = el('li', null, '', gone ? 'member gone' : 'member');
+  const canvas = el('canvas', node);
+  canvas.width = canvas.height = 256;
+  // « ended » ne porte aucun signe : un robot fini est seulement atténué.
+  const sprite = { canvas, options: { tool: 'subagent', stage: helperStage(helper.actions), mood: null }, status: gone ? 'ended' : 'working' };
+  drawSprite(canvas, sprite.status, 0, sprite.options);
+  const sheet = el('div', node);
+  el('strong', sheet, visible(helper.type));
+  el('p', sheet, `${helper.actions} action${helper.actions > 1 ? 's' : ''} · ${gone ? `durée ${lasted(helper)}` : `lancé ${ago(helper.startedAt)}`}`, 'muted');
+  el('p', sheet, visible(helper.activity) || (gone ? 'Mission accomplie' : 'Démarre'), 'muted');
+  return { node, sprite };
+}
+
+export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions }) {
   let id = null;
-  // Rangée à côté de la fiche (grande fenêtre), ou ouverte par-dessus à la demande.
-  let docked = false;
   let signature = '';
   let sprites = [];
 
@@ -45,27 +64,14 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     return node;
   }
 
-  const lasted = ({ startedAt, endedAt }) => {
-    const seconds = Math.max(0, Math.round((endedAt - startedAt) / 1000));
-    return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
-  };
-
-  function companion(helper, gone) {
-    const node = el('li', null, '', gone ? 'gone' : '');
-    hero(node, { tool: 'subagent', stage: helperStage(helper.actions), mood: null }, gone ? 'idle' : 'working');
-    const sheet = el('div', node);
-    el('strong', sheet, helper.type);
-    const when = gone ? `durée ${lasted(helper)}` : `lancé ${ago(helper.startedAt)}`;
-    el('p', sheet, `${helper.actions} action${helper.actions > 1 ? 's' : ''} · ${when}`, 'muted');
-    // Fini, on garde sa dernière action : c'est ce qui dit après coup ce qu'il a fait.
-    if (gone) el('p', sheet, '✓ Mission accomplie', 'action');
-    if (!gone || helper.activity) el('p', sheet, gone ? visible(helper.activity) : `▶ ${helper.activity || 'Éclot…'}`, gone ? 'muted' : 'action');
+  function companion(helper) {
+    const { node, sprite } = memberRow({ el, visible, ago }, helper);
+    sprites.push(sprite);
     return node;
   }
 
   function close() {
     id = null;
-    docked = false;
     signature = '';
     sprites = [];
     box.hidden = true;
@@ -87,32 +93,23 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     el('h3', card, `Équipe · ${visible(agent.name)}`, 'team-title');
     const body = el('div', card, '', 'body');
     body.append(leader(agent));
-    const list = el('ul', body, '', 'party');
-    for (const helper of agent.helpers) list.append(companion(helper, false));
-    for (const helper of departed) list.append(companion(helper, true));
+    const list = el('ul', body, '', 'members');
+    for (const helper of [...agent.helpers, ...departed]) list.append(companion(helper));
     if (!agent.helpers.length && !departed.length) el('p', body, 'Tous les robots sont rentrés.', 'muted');
-    if (!docked) el('p', body, 'Échap ferme · ← → équipe suivante', 'muted');
+    el('p', body, 'Échap ferme · ← → équipe suivante', 'muted');
     const bar = el('div', el('div', card, '', 'foot'), '', 'bar');
-    button(bar, docked ? '✕' : '‹', 'back', () => (docked ? onDismiss() : close())).setAttribute('aria-label', docked ? 'Masquer l’équipe' : 'Retour');
+    button(bar, '‹', 'back', close).setAttribute('aria-label', 'Retour');
     box.replaceChildren(card);
   }
 
   return {
     render,
     close,
-    // Vraie seulement pour la vue ouverte par-dessus : elle seule prend le clavier.
     get opened() {
-      return id !== null && !docked;
+      return id !== null;
     },
-    get id() {
-      return id;
-    },
-    get docked() {
-      return docked;
-    },
-    open(agentId, agents, beside = false) {
+    open(agentId, agents) {
       id = agentId;
-      docked = beside;
       signature = '';
       box.hidden = false;
       render(agents);

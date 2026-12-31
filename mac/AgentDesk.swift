@@ -239,7 +239,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
 
   func windowWillClose(_ notification: Notification) {
     // Fermée avec une fiche ouverte : la largeur mémorisée doit rester celle de la grille.
-    if let window { resize(window, drawers: 0) }
+    if let window { resize(window, forPanel: false) }
     (window?.contentView as? WKWebView)?.configuration.userContentController.removeScriptMessageHandler(forName: "desk")
     window?.contentView = nil
     window = nil
@@ -283,19 +283,18 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     // Seule la grande fenêtre change de taille, pas le popup.
     if let message = script.body as? [String: Any], let shown = message["panel"] as? Bool,
        let window, script.webView === window.contentView {
-      // L'équipe des sous-agents s'ajoute à droite de la fiche.
-      resize(window, drawers: shown ? ((message["team"] as? Bool) == true ? 2 : 1) : 0)
+      resize(window, forPanel: shown)
     }
   }
 
-  private func resize(_ window: NSWindow, drawers: Int) {
+  private func resize(_ window: NSWindow, forPanel shown: Bool) {
     var frame = window.frame
     let screen = window.screen?.visibleFrame ?? frame
-    // Largeur avant tout agrandissement : passer d'un à deux tiroirs ne doit pas l'oublier.
+    // Largeur avant tout agrandissement : deux annonces d'ouverture de suite ne doivent pas l'oublier.
     let base = frame.width - grown
-    if drawers > 0 {
+    if shown {
       // Rien à ajouter si la fenêtre a déjà été agrandie à la main.
-      grown = max(0, min(gridWidth + CGFloat(drawers) * panelWidth, screen.width) - base)
+      grown = max(0, min(gridWidth + panelWidth, screen.width) - base)
       frame.size.width = base + grown
       // Près du bord droit, la fenêtre recule pour que le panneau reste à l'écran.
       frame.origin.x = max(screen.minX, min(frame.origin.x, screen.maxX - frame.width))

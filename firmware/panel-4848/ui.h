@@ -19,7 +19,7 @@ void uiSend(const std::string &line);
 #define MAX_PAGES 3
 
 struct Tile {
-  std::string key, status, stage, mood, flags, name, meta;
+  std::string key, status, stage, mood, flags, name, meta, tool;
   int level, color, context, slot;
 };
 
@@ -72,7 +72,7 @@ static bool needOnly = false;
 struct Face {
   lv_obj_t *image, *sign;
   const lv_img_dsc_t *current;
-  std::string status, mood, stage;
+  std::string status, mood, stage, tool;
   bool large;
 };
 struct Cell {
@@ -295,7 +295,7 @@ static void drawSign(lv_event_t *event) {
 
 static void animateFace(Face &face) {
   const int pose = face.status == "working" ? (animFrame / 2) % 4 : 0;
-  const lv_img_dsc_t *image = heroImage(face.stage.c_str(), pose, face.large);
+  const lv_img_dsc_t *image = heroImage(face.tool.c_str(), face.stage.c_str(), pose, face.large);
   if (image != face.current) {
     face.current = image;
     lv_img_set_src(face.image, image);
@@ -644,10 +644,26 @@ static void buildBody() {
       lv_obj_set_style_border_width(item, 2, 0);
       lv_obj_set_style_border_color(item, lv_color_hex(accent), 0);
       lv_obj_set_style_pad_left(item, 10, 0);
-      lv_obj_t *name = text(item, &font_mono15, 0xf4f6fb, 434, line[1].c_str());
+      // Un sous-agent a son robot à côté du texte ; une commande en arrière-plan n'en a pas.
+      const bool robot = line.size() >= 6;
+      const lv_coord_t wide = robot ? 370 : 434;
+      lv_obj_t *words = item;
+      if (robot) {
+        lv_obj_set_flex_flow(item, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(item, 12, 0);
+        lv_obj_t *image = lv_img_create(item);
+        lv_img_set_src(image, robotImage(line[4].c_str()));
+        words = column(item, 0, wide);
+        // Fini : robot et nom atténués. Une opacité sur tout le bloc donnerait un aplat blanc.
+        if (line[5] == "1") {
+          lv_obj_set_style_img_opa(image, LV_OPA_40, 0);
+          lv_obj_set_style_border_color(item, lv_color_hex(0x454954), 0);
+        }
+      }
+      lv_obj_t *name = text(words, &font_mono15, robot && line[5] == "1" ? 0x8b93a1 : 0xf4f6fb, wide, line[1].c_str());
       lv_label_set_long_mode(name, LV_LABEL_LONG_WRAP);
-      if (!line[2].empty()) text(item, &font_mono13, 0x8b93a1, 434, line[2].c_str());
-      lv_obj_t *what = text(item, &font_mono13, 0x8b93a1, 434, line[3].c_str());
+      if (!line[2].empty()) text(words, &font_mono13, 0x8b93a1, wide, line[2].c_str());
+      lv_obj_t *what = text(words, &font_mono13, 0x8b93a1, wide, line[3].c_str());
       lv_label_set_long_mode(what, LV_LABEL_LONG_WRAP);
     } else if (tag == "K" && line.size() >= 5) {
       lv_obj_t *row = box(body, 0, 0, 448, 36, 0x0b0c0f);
@@ -695,6 +711,7 @@ static void drawDetail() {
   detailFace.status = tile->status;
   detailFace.mood = tile->mood;
   detailFace.stage = tile->stage;
+  detailFace.tool = tile->tool;
   animateFace(detailFace);
   setText(title, tile->name);
   lv_obj_set_style_bg_color(projectDot, lv_color_hex(tile->color), 0);
@@ -792,6 +809,7 @@ static void draw() {
     cell.face.status = tile->status;
     cell.face.mood = tile->mood;
     cell.face.stage = tile->stage;
+    cell.face.tool = tile->tool;
     animateFace(cell.face);
     const uint32_t color = statusColor(tile->status);
     const bool urgent = tile->status == "permission" || tile->status == "question";
@@ -855,6 +873,7 @@ void uiLine(const std::string &line) {
     tile.flags = fields[9];
     tile.name = fields[10];
     tile.meta = fields[11];
+    if (fields.size() >= 13) tile.tool = fields[12];
     nextFrame.tiles.push_back(tile);
   } else if (tag == "FIN") {
     building = false;

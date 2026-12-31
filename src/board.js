@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { open, constants } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { helperStage } from '../public/levels.js';
 
 const NAME_LIMIT = 24;
 const AGENT_LIMIT = 16;
@@ -11,6 +12,8 @@ const TEXT_LIMIT = 200;
 const LINE_LIMIT = 6;
 // Une demande à peine affichée n'a pas pu être lue.
 const READ_MS = 1000;
+// L'écran rond montre quatre robots ; le total dit s'il y en a d'autres.
+const TEAM_SHOWN = 4;
 
 // La police de la carte n'a ni accents ni guillemets français : on envoie de l'ASCII simple.
 const TYPOGRAPHY = { '’': "'", '‘': "'", '“': '"', '”': '"', '«': '"', '»': '"', '…': '...', '—': '-', '–': '-', 'œ': 'oe', 'Œ': 'OE' };
@@ -64,6 +67,13 @@ function requestLine(agent, request, run) {
   return [head, ...details].join('\n');
 }
 
+function teamLine(agent) {
+  const team = [...(agent.helpers ?? []), ...(agent.departed ?? [])];
+  if (!team.length) return [];
+  const members = team.slice(0, TEAM_SHOWN).map((helper) => `${helperStage(helper.actions ?? 0)}:${helper.endedAt ? 1 : 0}:${plain(helper.type).replace(/:/g, '').replace(/ +/g, ' ').trim().slice(0, 16)}`);
+  return [['SA', keyOf(agent), team.length, ...members].join('\t')];
+}
+
 // Le strict nécessaire à l'affichage : ni chemins ni réponses, et une commande seulement quand elle attend ton accord.
 // Des lignes « RQ » (une par agent en attente, suivie de ses « Q » et « O » pour une question) puis une ligne « AD1 » qui les valide, champs séparés par des tabulations :
 // la carte les découpe sans bibliothèque JSON.
@@ -73,7 +83,10 @@ export function boardFrame({ agents }, run = '0') {
   const fields = shown.map((agent) => [
     agent.status, agent.pet?.level ?? 1, agent.pet?.stage ?? 'curious', keyOf(agent), plain(agent.name).slice(0, NAME_LIMIT).trim(),
   ].join(':'));
-  return `${[...requests, ['AD1', ...fields].join('\t')].join('\n')}\n`;
+  // Lignes à part : un programme flashé avant elles les ignore et continue de fonctionner.
+  const tools = shown.filter((agent) => agent.tool && agent.tool !== 'claude').map((agent) => `${keyOf(agent)}:${agent.tool}`);
+  const extras = [...(tools.length ? [['TL', ...tools].join('\t')] : []), ...shown.flatMap(teamLine)];
+  return `${[...requests, ...extras, ['AD1', ...fields].join('\t')].join('\n')}\n`;
 }
 
 // Ce que la carte demande. Le desk revérifie tout : il ne se fie pas à ce que l'écran a proposé.

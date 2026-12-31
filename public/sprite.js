@@ -27,7 +27,7 @@ export const imagePath = (stage) => `/heroes/${stage}.png`;
 
 // Quatre poses de frappe par grade : l'image de base, puis « -a », « -b » et « -c », alignées sur les pieds.
 const POSES = ['', '-a', '-b', '-c'];
-const posePath = (stage, pose) => `/heroes/${stage}${pose}.png`;
+export const posePath = (stage, pose) => `/heroes/${stage}${pose}.png`;
 // Les images en plus de celle du grade, à servir avec la page.
 export const framePaths = (stage) => POSES.slice(1).map((pose) => posePath(stage, pose));
 // Codex et Cursor ont chacun leur personnage, avec les mêmes grades, dans un sous-dossier de heroes/.
