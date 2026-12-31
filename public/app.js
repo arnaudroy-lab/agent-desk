@@ -3,6 +3,8 @@ import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js
 import { createTeamView, memberRow } from './team.js';
 import { cells, pageCount, needsYou, waitingPages } from './grid.js';
 import { visible } from './text.js';
+import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
+import { createLevelWatch, partyStage } from './celebrate.js';
 
 const tilesBox = document.getElementById('tiles');
 const pagesBox = document.getElementById('pages');
@@ -20,6 +22,9 @@ let selected = null;
 // Un barème par outil ; le desk envoie les valeurs réglées.
 let levels = Object.fromEntries(Object.keys(LEVEL_TOOLS).map((tool) => [tool, DEFAULT_LEVELS]));
 let frame = 0;
+// Les héros qui viennent de monter de niveau : id → détails de la fête.
+const watchLevels = createLevelWatch();
+let parties = new Map();
 // Un clic sur « Autoriser » juste après un changement de contenu viserait peut-être une autre commande.
 let armedAt = 0;
 const ARM_DELAY_MS = 500;
@@ -135,7 +140,10 @@ function requestView(request) {
 }
 
 const stageOf = (agent) => agent.pet?.stage ?? 'curious';
-const spriteOptions = (agent) => ({ stage: stageOf(agent), mood: agent.mood, tool: agent.tool });
+const spriteOptions = (agent) => {
+  const party = parties.get(agent.id);
+  return { stage: partyStage(party, stageOf(agent)), mood: agent.mood, tool: agent.tool, sparks: Boolean(party) };
+};
 // Dans quel outil répondre ; Claude est le cas courant.
 const appOf = (agent) => TOOL_LABELS[agent?.tool] ?? 'Claude';
 const levelLabel = (agent) => `Niv. ${agent.pet?.level ?? 1}`;
@@ -178,6 +186,10 @@ function updateTile(tile, agent) {
   const running = agent.background.length;
   tile.meta.textContent = running ? `⏳ arrière-plan${running > 1 ? ` (${running})` : ''}` : `${appOf(agent)} · ${agent.unseen ? 'fini' : levelLabel(agent)}${helpers}`;
   tile.root.dataset.background = String(running > 0);
+  const party = parties.get(agent.id);
+  tile.root.classList.toggle('party', Boolean(party));
+  // La nouveauté prend la place du compteur, le temps de la fête.
+  if (party) tile.meta.textContent = party.from ? 'Évolution !' : `Niveau ${party.level} !`;
   if (running) tile.root.title += ' · commande en arrière-plan';
   drawSprite(tile.canvas, agent.status, frame, spriteOptions(agent));
 }
@@ -263,6 +275,17 @@ function buildCard(id) {
   const helpers = section('Sous-agents');
   const helperList = el('ul', helpers.box, '', 'members');
   button(helpers.box, 'Équipe', 'team-open', () => team.open(id, agents));
+  const hero = section('Héros');
+  const skills = el('dl', hero.box, '', 'skills');
+  const bars = SKILLS.map((skill) => {
+    el('dt', skills, skill.label);
+    const value = el('dd', skills);
+    const bar = el('progress', value);
+    return { skill, bar, count: el('span', value) };
+  });
+  const trophies = el('ul', hero.box, '', 'trophies');
+  const quests = section('Quêtes');
+  const questList = el('ul', quests.box, '', 'quests');
   const background = section('Commandes en arrière-plan');
   const backgroundList = el('ul', background.box, '', 'helpers');
   // Les demandes passent avant la réponse : c'est ce qui attend une action.
@@ -328,7 +351,7 @@ function buildCard(id) {
   });
   return {
     id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList,
   };
 }
 
@@ -363,6 +386,38 @@ function closePanel() {
     panel.hidden = true;
     panel.replaceChildren();
   }, SLIDE_MS);
+}
+
+const duration = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.round(ms / 60000)} min`);
+
+// La fiche de personnage : caractéristiques, trophées, puis le journal des quêtes, la plus récente en tête.
+function renderSaga(card, agent) {
+  const saga = agent.saga ?? {};
+  card.hero.heading.textContent = `Héros · ${classOf(saga)}`;
+  // La barre se mesure à la caractéristique la plus forte : elle montre un profil, pas un score à battre.
+  const top = Math.max(1, ...SKILLS.map((skill) => skillScore(saga, skill)));
+  for (const { skill, bar, count } of card.bars) {
+    bar.max = top;
+    bar.value = skillScore(saga, skill);
+    count.textContent = saga[skill.key] ?? 0;
+  }
+  const earned = trophiesFor(saga);
+  card.trophies.replaceChildren(...earned.map((trophy) => {
+    const item = el('li', null, `★ ${trophy.name}`);
+    item.title = trophy.hint;
+    return item;
+  }), el('li', null, `${earned.length} / ${TROPHIES.length} trophées`, 'muted'));
+
+  const list = [...(agent.quests ?? [])].reverse().slice(0, 5);
+  card.quests.box.hidden = !list.length;
+  card.questList.replaceChildren(...list.map((quest) => {
+    const open = quest.endedAt === null;
+    const item = el('li', null, '', open ? 'open' : quest.done ? 'done' : 'lost');
+    el('strong', item, quest.title);
+    const team = quest.team ? ` · ${quest.team} compagnon${quest.team > 1 ? 's' : ''}` : '';
+    el('p', item, open ? `En cours depuis ${duration(Date.now() - quest.startedAt)}${team}` : `${quest.done ? 'Accomplie' : 'Abandonnée'} en ${duration(quest.endedAt - quest.startedAt)}${team}`, 'muted');
+    return item;
+  }));
 }
 
 function renderPanel() {
@@ -400,6 +455,8 @@ function renderPanel() {
   const rows = party.map((helper) => memberRow({ el, visible, ago }, helper));
   card.sprites = rows.map((row) => row.sprite);
   card.helperList.replaceChildren(...rows.map((row) => row.node));
+
+  renderSaga(card, agent);
 
   card.background.box.hidden = !agent.background.length;
   card.backgroundList.replaceChildren(...agent.background.map((task) => {
@@ -752,6 +809,7 @@ async function connect() {
     ({ agents } = data);
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
+    parties = watchLevels(agents);
     render();
     team.render(agents);
   };
@@ -770,5 +828,11 @@ setInterval(() => {
   for (const { canvas, status, options } of shown ? card.sprites : []) drawSprite(canvas, status, frame, options);
   team.animate(frame);
   // Une fois par seconde : les robots partis s'effacent sans attendre un nouvel événement du desk.
-  if (frame % 8 === 0) team.render(agents);
+  if (frame % 8 === 0) {
+    team.render(agents);
+    // La fête finie, la tuile reprend son allure sans attendre le desk.
+    const before = parties.size;
+    parties = watchLevels(agents);
+    if (parties.size !== before) render();
+  }
 }, 125); // le rythme de la frappe au clavier

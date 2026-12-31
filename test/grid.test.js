@@ -57,7 +57,7 @@ test('chaque compagnon a sa carte, avec une clé qui retient sa place d’une se
   const { cards } = companionCards(list);
   // La clé vient du dossier et non de la session, qui change à chaque lancement.
   assert.deepEqual(cards.map((c) => c.key), ['/p/site#0', '/p/site#1']);
-  assert.deepEqual(cards[0], { key: '/p/site#0', id: 'x1', name: 'site', status: 'working', mood: 'edit', stage: 'devops', tool: 'codex', said: '', more: 0, robots: [], extra: 0 });
+  assert.deepEqual(cards[0], { key: '/p/site#0', id: 'x1', name: 'site', status: 'working', mood: 'edit', stage: 'devops', tool: 'codex', said: '', more: 0, robots: [], extra: 0, party: null });
   assert.equal(cards[1].stage, 'curious');
   const many = Array.from({ length: 7 }, (_, i) => ({ ...agent(`a${i}`, i, 'idle'), name: `n${i}`, cwd: `/p/${i}` }));
   // Les agents sans fenêtre sont annoncés une seule fois.
@@ -82,4 +82,14 @@ test('les sous-agents au travail suivent leur compagnon : trois robots, puis un 
   // Le dessin du robot suit le nombre d'actions ; les partis ne restent pas sur le bureau.
   assert.deepEqual(cards[0].robots, ['curious', 'developer', 'master']);
   assert.equal(cards[0].extra, 1);
+});
+
+test('la fête parle à la place du « Terminé », jamais à la place d’une demande', () => {
+  const parties = new Map([['a', { level: 12, stage: 'developer', from: null, at: 0 }], ['b', { level: 10, stage: 'developer', from: 'apprentice', at: 0 }]]);
+  const list = [{ ...agent('a', 0, 'idle'), name: 'a', cwd: '/a', unseen: true }, { ...agent('b', 1, 'working'), name: 'b', cwd: '/b' }];
+  const { cards } = companionCards(list, new Set(), parties, () => 'Développeur');
+  assert.deepEqual(cards.map((c) => c.said), ['Niveau 12 !', 'Évolution : Développeur !']);
+  assert.equal(cards[1].party.from, 'apprentice');
+  const asking = [{ ...agent('a', 0, 'permission', [{ kind: 'permission', toolName: 'Bash', toolInput: {} }]), name: 'a', cwd: '/a' }];
+  assert.equal(companionCards(asking, new Set(), parties).cards[0].said, 'Autoriser Bash ?');
 });

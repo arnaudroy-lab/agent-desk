@@ -19,6 +19,8 @@ const FILES = {
   '/text.js': ['text.js', 'text/javascript'],
   '/grid.js': ['grid.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
+  '/saga.js': ['saga.js', 'text/javascript'],
+  '/celebrate.js': ['celebrate.js', 'text/javascript'],
   '/companions.html': ['companions.html', 'text/html'],
   '/companions.js': ['companions.js', 'text/javascript'],
   '/companions.css': ['companions.css', 'text/css'],

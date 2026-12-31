@@ -17,6 +17,15 @@ function describe(event) {
 // Claude annonce la fin d'une commande en arrière-plan comme un message : l'utilisateur n'y est pour rien.
 export const isTaskNotice = (event) => typeof event.prompt === 'string' && event.prompt.startsWith('<task-notification>');
 
+const DEED_OF_MOOD = { read: 'explore', web: 'explore', edit: 'forge', run: 'combat' };
+const QUESTS_MAX = 10;
+
+// Le titre reste en mémoire seulement : la première ligne du message, jamais les balises d'une commande.
+function questTitle(prompt) {
+  const line = String(prompt ?? '').trim().split('\n')[0].trim();
+  return !line || line.startsWith('<') ? 'Nouvelle quête' : line.slice(0, 60);
+}
+
 export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   const agents = new Map();
   const listeners = [];
@@ -28,8 +37,8 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     agent.departed = [];
     return true;
   }
-  const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, ...agent }) => ({
-    ...agent, departed: [...departed], background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
+  const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, deeds, quests, ...agent }) => ({
+    ...agent, quests: quests.map(({ failed, ...quest }) => quest), departed: [...departed], background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
   });
   const list = () => [...agents.values()].map(publicView);
   const emit = () => listeners.forEach((fn) => fn());
@@ -37,7 +46,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   function ensure(id, cwd = '') {
     let agent = agents.get(id);
     if (!agent) {
-      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), departed: [], background: new Map() };
+      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), departed: [], background: new Map(), deeds: {}, quests: [] };
       agents.set(id, agent);
     }
     return agent;
@@ -69,6 +78,31 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     const helper = agent.helpers.get(event.agent_id) ?? newHelper(event);
     const activity = describe(event);
     agent.helpers.set(helper.id, { ...helper, activity, actions: helper.actions + 1 });
+    return true;
+  }
+
+  const earn = (agent, key, count = 1) => (agent.deeds[key] = (agent.deeds[key] ?? 0) + count);
+  const openQuest = (agent) => {
+    const quest = agent.quests.at(-1);
+    return quest && quest.endedAt === null ? quest : null;
+  };
+
+  // Un message ouvre une quête, la fin du tour la referme. Rend vrai si la liste a changé.
+  function trackQuest(agent, event) {
+    const name = event.hook_event_name;
+    const quest = openQuest(agent);
+    if (name === 'UserPromptSubmit' && !isTaskNotice(event) && !quest) {
+      agent.quests = [...agent.quests, { title: questTitle(event.prompt), startedAt: now(), endedAt: null, team: 0, done: false, failed: false }].slice(-QUESTS_MAX);
+      return true;
+    }
+    if (!quest) return false;
+    if (name === 'PostToolUseFailure') quest.failed = true;
+    if (name !== 'Stop' && name !== 'Interrupt' && name !== 'StopFailure') return false;
+    Object.assign(quest, { endedAt: now(), done: name === 'Stop' });
+    if (quest.done) {
+      earn(agent, 'quests');
+      if (!quest.failed) earn(agent, 'clean');
+    }
     return true;
   }
 
@@ -109,8 +143,13 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       // Un sous-agent peut démarrer ou finir alors que l'agent principal est au repos : son état ne change pas.
       if (name === 'SubagentStart' || name === 'SubagentStop') {
         const count = agent.helpers.size;
-        if (name === 'SubagentStart') agent.helpers.set(event.agent_id, newHelper(event));
-        else {
+        if (name === 'SubagentStart') {
+          agent.helpers.set(event.agent_id, newHelper(event));
+          earn(agent, 'command');
+          agent.deeds.squad = Math.max(agent.deeds.squad ?? 0, agent.helpers.size);
+          const quest = openQuest(agent);
+          if (quest) quest.team++;
+        } else {
           const gone = agent.helpers.get(event.agent_id);
           if (gone) agent.departed = [...agent.departed, { ...gone, endedAt: now() }].slice(-DEPARTED_MAX);
           agent.helpers.delete(event.agent_id);
@@ -124,6 +163,9 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
         emit();
       }
       const helped = trackHelper(agent, event);
+      const deed = name === 'PreToolUse' && DEED_OF_MOOD[MOODS[event.tool_name] ?? 'run'];
+      if (deed) earn(agent, deed);
+      const quested = trackQuest(agent, event);
       const backgrounded = trackBackground(agent, event);
       if (name === 'UserPromptSubmit' && !isTaskNotice(event) && dropDeparted(agent)) emit();
       const changes = {};
@@ -140,7 +182,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
         else changes.mood = 'think';
         if (event.tool_name) changes.activity = describe(event);
       }
-      if (assign(agent, changes) || helped || backgrounded || !known) emit();
+      if (assign(agent, changes) || helped || backgrounded || quested || !known) emit();
     },
 
     // Compteurs de Codex et de Cursor, annoncés au fil de l'eau.
@@ -156,6 +198,13 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       const size = !tokens ? 0 : tokens > 200000 ? 1_000_000 : 200_000;
       Object.assign(agent, { contextTokens: tokens, contextSize: size, context: size ? tokens / size : 0 });
       emit();
+    },
+
+    takeDeeds(id) {
+      const agent = agents.get(id);
+      const deeds = agent?.deeds ?? {};
+      if (agent) agent.deeds = {};
+      return deeds;
     },
 
     takeTokens(id) {

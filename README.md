@@ -6,7 +6,7 @@
 
 Poste de contrôle local pour les agents Claude Code, Codex et Cursor : une tuile par agent, avec réponses aux questions, autorisations et arrêt. Node.js 22 ou plus, sans dépendance.
 
-**Suivre ses agents devient un jeu.** Chaque agent est un héros qui évolue à mesure qu'il travaille : il gagne des niveaux et change d'allure, de Curieux à Maître Tech en passant par Développeur, DevOps ou Architecte IT. Claude, Codex et Cursor ont chacun leur personnage, et les sous-agents forment une équipe de petits robots qui sortent de l'œuf puis grandissent. Le détail est dans [Niveaux](#niveaux).
+**Suivre ses agents devient un jeu.** Chaque agent est un héros qui évolue à mesure qu'il travaille : il gagne des niveaux et change d'allure, de Curieux à Maître Tech en passant par Développeur, DevOps ou Architecte IT. Claude, Codex et Cursor ont chacun leur personnage, et les sous-agents forment une équipe de petits robots qui sortent de l'œuf puis grandissent. Une montée de niveau se fête : étincelles, halo doré, et un héros qui clignote entre ses deux allures quand il change de grade. Le détail est dans [Niveaux](#niveaux).
 
 ## Utilisation
 
@@ -62,6 +62,12 @@ Tant que l'app tourne, les demandes d'autorisation attendent dans le desk : « R
 *Agents de démonstration.*
 
 La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temps qu'une fiche est ouverte. Ouverte, elle apparaît dans le Dock et dans Cmd+Tab comme les autres apps.
+
+### Fiche de personnage
+
+La fiche d’un agent montre ce que son héros a fait : **Exploration** (lectures, recherches), **Forge** (modifications), **Combat** (commandes) et **Commandement** (sous-agents). La plus forte donne sa classe : Éclaireur, Forgeron, Guerrier ou Capitaine. Sept trophées se gagnent, et chaque message envoyé devient une quête, avec sa durée et son équipe.
+
+Les compteurs sont enregistrés par session dans `~/.agent-desk/pets.json`. Les titres des quêtes, eux, restent en mémoire : ils disparaissent quand le desk s’arrête.
 
 ### Compagnons sur le bureau
 

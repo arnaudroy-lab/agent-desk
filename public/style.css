@@ -212,3 +212,23 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .gauge.xp i.full { background: var(--accent); }
 .gauge small { min-width: 56px; text-align: right; color: #8b93a1; }
 .team-open { margin: 4px 0 0; }
+
+/* Montée de niveau : la tuile s'entoure d'or et son texte aussi. */
+.tile.party { box-shadow: 0 0 0 2px #ffd23f, 0 0 14px #ffd23f; animation: party 1s ease-in-out infinite alternate; }
+.tile.party .meta { color: #ffd23f; font-weight: 700; }
+@keyframes party { to { box-shadow: 0 0 0 2px #ffd23f, 0 0 4px #ffd23f; } }
+@media (prefers-reduced-motion: reduce) { .tile.party { animation: none; } }
+
+/* La fiche de personnage : des jauges, des trophées en pastilles, un journal au filet de couleur. */
+.skills { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 6px 0; align-items: center; }
+.skills dt { color: #8b93a1; }
+.skills dd { display: flex; align-items: center; gap: 8px; margin: 0; }
+.skills progress { flex: 1; }
+.skills span { min-width: 3ch; text-align: right; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.trophies { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; list-style: none; margin: 8px 0 0; padding: 0; }
+.trophies li:not(.muted) { padding: 2px 9px; border: 1px solid #ffd23f; border-radius: 999px; color: #ffd23f; font-size: 12px; }
+.quests { list-style: none; margin: 0; padding: 0; }
+.quests li { margin-bottom: 8px; padding-left: 10px; border-left: 2px solid #3fbf6f; overflow-wrap: anywhere; }
+.quests li.open { border-left-color: #ffd23f; }
+.quests li.lost { border-left-color: #454954; }
+.quests p { margin: 2px 0 0; }

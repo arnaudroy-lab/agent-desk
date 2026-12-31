@@ -48,9 +48,15 @@ export function bubbleText(agent) {
   return agent.unseen ? 'Terminé !' : '';
 }
 
+// Une demande passe toujours avant la fête ; « Terminé » peut attendre.
+function partyText(agent, party, gradeName) {
+  if (!party || agent.requests.length || agent.status === 'waiting') return bubbleText(agent);
+  return party.from ? `Évolution : ${gradeName(agent)} !` : `Niveau ${party.level} !`;
+}
+
 // Ce qu'il faut aux fenêtres des compagnons et à leur menu. La clé, liée au dossier, leur rend
 // leur place et leur masquage à la session suivante.
-export function companionCards(agents, hidden = new Set()) {
+export function companionCards(agents, hidden = new Set(), parties = new Map(), gradeName = () => '') {
   const seen = new Map();
   const keys = new Map();
   const alive = positions(agents.filter((a) => a.status !== 'ended')).sort(([a], [b]) => a - b).map(([, agent]) => agent);
@@ -64,7 +70,9 @@ export function companionCards(agents, hidden = new Set()) {
   return {
     cards: shown.map((a, index) => ({
       key: keys.get(a), id: a.id, name: a.name, status: a.status, mood: a.mood ?? null,
-      stage: a.pet?.stage ?? 'curious', tool: a.tool ?? null, said: bubbleText(a), more: index ? 0 : more,
+      stage: a.pet?.stage ?? 'curious', tool: a.tool ?? null, more: index ? 0 : more,
+      said: partyText(a, parties.get(a.id), gradeName),
+      party: parties.get(a.id) ?? null,
       // Trois robots tiennent sous le personnage ; les autres sont comptés.
       robots: (a.helpers ?? []).slice(0, 3).map((helper) => helperStage(helper.actions)),
       extra: Math.max(0, (a.helpers ?? []).length - 3),

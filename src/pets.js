@@ -48,6 +48,20 @@ export function createPetStore({ path, levels = () => undefined }) {
       return this.update(id, pet(id).tokens + tokens, tool);
     },
 
+    // Les hauts faits s'additionnent ; l'équipe, elle, garde son record.
+    record(id, deeds) {
+      const entry = pet(id);
+      for (const [key, count] of Object.entries(deeds)) {
+        entry.saga ??= {};
+        const value = key === 'squad' ? Math.max(entry.saga[key] ?? 0, count) : (entry.saga[key] ?? 0) + count;
+        if (value !== entry.saga[key]) {
+          entry.saga[key] = value;
+          dirty = true;
+        }
+      }
+      return { ...entry.saga };
+    },
+
     // L'ordre est décidé par l'appelant : les places se suivent, sans trou.
     place(ids) {
       const slots = {};

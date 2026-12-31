@@ -2,6 +2,8 @@
 // avec un code, une vue cachée suit le desk ; sans code, chaque fenêtre dessine un seul personnage.
 import { drawSprite, STATUSES } from './sprite.js';
 import { companionCards } from './grid.js';
+import { createLevelWatch, partyStage } from './celebrate.js';
+import { STAGES, STAGE_LABELS } from './sprite.js';
 import { visible } from './text.js';
 
 const native = window.webkit?.messageHandlers?.companions;
@@ -11,7 +13,19 @@ if (code) history.replaceState(null, '', location.pathname);
 async function follow() {
   let agents = null;
   let hidden = new Set();
-  const report = () => agents && native?.postMessage(companionCards(agents, hidden));
+  let levels = {};
+  const watch = createLevelWatch();
+  // Le nom du grade est celui réglé dans le desk.
+  const gradeName = (a) => levels[a.tool ?? 'claude']?.stages[STAGES.indexOf(a.pet?.stage)]?.name ?? STAGE_LABELS[a.pet?.stage] ?? '';
+  let expiry = 0;
+  const report = () => {
+    clearTimeout(expiry);
+    if (!agents) return;
+    const parties = watch(agents);
+    native?.postMessage(companionCards(agents, hidden, parties, gradeName));
+    // La fête finie, la bulle doit partir même si le desk n'a rien de neuf.
+    if (parties.size) expiry = setTimeout(report, 1000);
+  };
   // Le Mac garde le choix des masqués : il le donne au chargement, puis à chaque changement.
   window.hideCompanions = (keys) => {
     hidden = new Set(keys);
@@ -23,7 +37,7 @@ async function follow() {
   const { token } = await res.json();
   const events = new EventSource(`/events?token=${encodeURIComponent(token)}`);
   events.onmessage = (event) => {
-    ({ agents } = JSON.parse(event.data));
+    ({ agents, levels } = JSON.parse(event.data));
     report();
   };
 }
@@ -45,13 +59,15 @@ function show() {
   let frame = 0;
   const draw = () => {
     if (!card) return;
-    drawSprite(canvas, card.status, frame, { stage: card.stage, mood: card.mood, tool: card.tool });
+    drawSprite(canvas, card.status, frame, { stage: partyStage(card.party, card.stage), mood: card.mood, tool: card.tool, sparks: Boolean(card.party) });
     for (const robot of robots) drawSprite(robot.canvas, 'working', frame, { stage: robot.stage, mood: null, tool: 'subagent' });
   };
 
   window.showCompanion = (next) => {
     card = next;
     root.style.setProperty('--status', STATUSES[card.status].color);
+    // Une demande garde sa couleur : la fête ne doit pas la cacher.
+    root.classList.toggle('party', Boolean(card.party) && !['permission', 'question', 'waiting'].includes(card.status));
     bubble.textContent = visible(card.said);
     bubble.hidden = !card.said;
     name.textContent = visible(card.more ? `${card.name} +${card.more}` : card.name);

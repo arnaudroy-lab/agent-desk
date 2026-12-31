@@ -119,7 +119,21 @@ function drawSign(context, sign, frame, statusColor, cell) {
   }
 }
 
-export function drawSprite(canvas, status, frame, { stage = 'curious', mood = null, tool = null } = {}) {
+// Places des étincelles, sur la grille de 48 cases : autour du personnage, sans couvrir le visage.
+const SPARKS = [[7, 12], [39, 20], [10, 30], [36, 36], [14, 5], [33, 8]];
+
+function drawSparks(context, frame, cell) {
+  context.fillStyle = '#ffd23f';
+  SPARKS.forEach(([x, y], index) => {
+    // Chacune naît, grandit puis s'éteint, à tour de rôle.
+    const size = [0, 1, 2, 1][(frame + index) % 4];
+    if (!size) return;
+    context.fillRect((x - size) * cell, y * cell, (2 * size + 1) * cell, cell);
+    context.fillRect(x * cell, (y - size) * cell, cell, (2 * size + 1) * cell);
+  });
+}
+
+export function drawSprite(canvas, status, frame, { stage = 'curious', mood = null, tool = null, sparks = false } = {}) {
   const context = canvas.getContext('2d');
   const size = canvas.width;
   context.clearRect(0, 0, size, size);
@@ -142,4 +156,5 @@ export function drawSprite(canvas, status, frame, { stage = 'curious', mood = nu
   }
   const sign = signFor(status, mood, Math.floor(frame / 4));
   if (SIGNS[sign]) drawSign(context, sign, frame, STATUSES[status].color, size / 48);
+  if (sparks) drawSparks(context, frame, size / 48);
 }
