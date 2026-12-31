@@ -24,9 +24,30 @@ Pour tout retirer :
 node bin/agent-desk.js uninstall
 ```
 
-## App Mac (barre des menus)
+## App Mac
+
+Une icône dans la barre des menus, une app en fenêtre et des compagnons sur le bureau. L'app lance elle-même le desk : arrête d'abord celui d'un terminal (Ctrl+C).
+
+```bash
+sh mac/build.sh
+open "mac/build/Agent Desk.app"
+```
+
+Reconstruis l'app si le projet ou Node change de place.
+
+### Barre des menus
 
 ![Le popup : la grille des agents, puis la fiche d’un agent qui demande une autorisation](docs/images/app-popup.png)
+
+*Agents de démonstration.*
+
+Un clic sur l'icône ouvre le popup. L'icône passe à l'orange et affiche le nombre d'agents qui ont besoin de toi. « Épingler » garde le popup ouvert, « Ouvrir en grand » passe à l'app en fenêtre et « Quitter » arrête le desk.
+
+Un clic droit (ou Ctrl+clic) sur l'icône ouvre un menu : « Afficher le desk », « Garder le desk au premier plan », « Ouvrir en grand », « Compagnons sur le bureau », « Lancer à l'ouverture de session » (désactivé par défaut) et « Quitter Agent Desk ».
+
+Tant que l'app tourne, les demandes d'autorisation attendent dans le desk : « Répondre dans Claude » les rend à Claude.
+
+### App en fenêtre
 
 ![La grande fenêtre : la grille et la fiche côte à côte](docs/images/app-fenetre.png)
 
@@ -34,14 +55,15 @@ node bin/agent-desk.js uninstall
 
 *Agents de démonstration.*
 
-**Compagnons sur le bureau :** un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtres. Il tape quand l’agent travaille et affiche une bulle quand il a quelque chose à dire. Ses sous-agents au travail le suivent en mini-robots. Un clic ouvre sa fiche, un glisser place chacun où tu veux (sa place est retenue par dossier), et un clic droit sur l’un d’eux le masque. Le menu de l’icône (clic droit) choisit lesquels afficher, ou les masque tous.
+La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temps qu'une fiche est ouverte. Ouverte, elle apparaît dans le Dock et dans Cmd+Tab comme les autres apps.
 
-```bash
-sh mac/build.sh
-open "mac/build/Agent Desk.app"
-```
+### Compagnons sur le bureau
 
-L'app lance elle-même le desk : arrête d'abord celui d'un terminal (Ctrl+C). L'icône passe à l'orange et affiche le nombre d'agents qui ont besoin de toi ; « Ouvrir en grand » ouvre la vue complète dans une fenêtre ; « Quitter » arrête le desk. Un clic droit (ou Ctrl+clic) sur l'icône ouvre un menu : « Afficher le desk », « Garder le desk au premier plan », « Ouvrir en grand », « Lancer à l'ouverture de session » (désactivé par défaut) et « Quitter Agent Desk ». Tant qu'elle tourne, les demandes d'autorisation attendent dans le popup : « Répondre dans Claude » les rend à Claude. Reconstruis l'app si le projet ou Node change de place.
+Un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtres. Il tape quand l’agent travaille et affiche une bulle quand il a quelque chose à dire. Ses sous-agents au travail le suivent en mini-robots. Un clic ouvre sa fiche, un glisser place chacun où tu veux (sa place est retenue par dossier), et un clic droit sur l’un d’eux le masque. Le menu de l’icône (clic droit) choisit lesquels afficher, ou les masque tous.
+
+![Quatre compagnons sur le bureau : au travail avec ses robots, en attente d’une autorisation, terminé et au repos](docs/images/compagnons.png)
+
+*Agents de démonstration.*
 
 ## Codex et Cursor
 
