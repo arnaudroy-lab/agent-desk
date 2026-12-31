@@ -248,7 +248,7 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .room .front { z-index: 2; pointer-events: none; }
 .room .guest { position: absolute; width: 16%; margin: -16% 0 0 -8%; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; }
 .room .guest canvas { display: block; position: relative; z-index: 1; width: 100%; aspect-ratio: 1; }
-.room .guest span { position: absolute; z-index: 3; top: 100%; left: 50%; translate: -50% 0; max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.room .guest span { position: absolute; z-index: 3; top: 100%; left: 50%; translate: -50% 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 0 4px; border-radius: 3px; border-bottom: 2px solid var(--status); background: #17120ed9; color: #f4e6c8; font: 10px/1.5 ui-monospace, Menlo, monospace; }
 .room .guest:hover span, .room .guest:focus-visible span { background: #f0953c; color: #17120e; }
 
