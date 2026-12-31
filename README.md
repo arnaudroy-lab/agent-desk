@@ -1,3 +1,5 @@
+![Agent Desk : suivre ses agents devient un jeu. Les grades du héros, les personnages de Claude, Codex et Cursor, les robots des sous-agents et la fiche d’une demande d’autorisation](docs/images/banniere.webp)
+
 # Agent Desk
 
 Poste de contrôle local pour les agents Claude Code, Codex et Cursor : une tuile par agent, avec réponses aux questions, autorisations et arrêt. Node.js 22 ou plus, sans dépendance.
