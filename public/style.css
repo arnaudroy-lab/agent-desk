@@ -209,3 +209,6 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .party p { margin: 2px 0 0; overflow-wrap: anywhere; }
 .party li.gone { opacity: .6; }
 .team-open { margin: 4px 0 0; }
+/* Grande fenêtre : la fiche se décale pour laisser l'équipe à sa droite. */
+body.team-docked #panel { right: min(460px, 50vw); width: min(460px, 50vw); }
+body.team-docked #team { width: min(460px, 50vw); box-shadow: none; }

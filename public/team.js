@@ -5,8 +5,10 @@ import { drawSprite } from './sprite.js';
 // Capacité des jauges, en cases : une barre pixel se lit d'un coup d'œil.
 const CELLS = 20;
 
-export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions }) {
+export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions, onDismiss }) {
   let id = null;
+  // Rangée à côté de la fiche (grande fenêtre), ou ouverte par-dessus à la demande.
+  let docked = false;
   let signature = '';
   let sprites = [];
 
@@ -55,6 +57,7 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
 
   function close() {
     id = null;
+    docked = false;
     signature = '';
     sprites = [];
     box.hidden = true;
@@ -79,20 +82,28 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     for (const helper of agent.helpers) list.append(companion(helper, false));
     for (const helper of departed) list.append(companion(helper, true));
     if (!agent.helpers.length && !departed.length) el('p', body, 'Tous les robots sont rentrés.', 'muted');
-    el('p', body, 'Échap ferme · ← → équipe suivante', 'muted');
+    if (!docked) el('p', body, 'Échap ferme · ← → équipe suivante', 'muted');
     const bar = el('div', el('div', card, '', 'foot'), '', 'bar');
-    button(bar, '‹', 'back', close).setAttribute('aria-label', 'Retour');
+    button(bar, docked ? '✕' : '‹', 'back', () => (docked ? onDismiss() : close())).setAttribute('aria-label', docked ? 'Masquer l’équipe' : 'Retour');
     box.replaceChildren(card);
   }
 
   return {
     render,
     close,
+    // Vraie seulement pour la vue ouverte par-dessus : elle seule prend le clavier.
     get opened() {
-      return id !== null;
+      return id !== null && !docked;
     },
-    open(agentId, agents) {
+    get id() {
+      return id;
+    },
+    get docked() {
+      return docked;
+    },
+    open(agentId, agents, beside = false) {
       id = agentId;
+      docked = beside;
       signature = '';
       box.hidden = false;
       render(agents);
