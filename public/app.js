@@ -363,7 +363,7 @@ let teamIds = [];
 
 function syncTeam() {
   const agent = agents.find((a) => a.id === selected);
-  teamIds = agent ? [...agent.helpers, ...(agent.departed ?? []).filter((h) => Date.now() - h.endedAt < 15000)].map((h) => h.id) : [];
+  teamIds = agent ? [...agent.helpers, ...(agent.departed ?? [])].map((h) => h.id) : [];
   const wanted = bigWindow.matches && teamIds.some((helper) => !dismissed.has(helper));
   tellApp(Boolean(agent), wanted);
   const dock = wanted && window.innerWidth >= DOCK_WIDTH;
@@ -417,13 +417,15 @@ function renderPanel() {
   card.cwd.textContent = visible(agent.cwd);
   card.activity.textContent = visible(agent.activity);
 
-  card.helpers.box.hidden = !agent.helpers.length;
-  card.helpers.heading.textContent = `Sous-agents · ${agent.helpers.length}`;
-  card.helperList.replaceChildren(...agent.helpers.map((helper) => {
-    const item = el('li', null);
+  // Les finis restent listés, grisés, à la suite de ceux qui travaillent.
+  const party = [...agent.helpers, ...(agent.departed ?? [])];
+  card.helpers.box.hidden = !party.length;
+  card.helpers.heading.textContent = `Sous-agents · ${party.length}`;
+  card.helperList.replaceChildren(...party.map((helper) => {
+    const item = el('li', null, '', helper.endedAt ? 'gone' : '');
     el('strong', item, helper.type);
-    el('span', item, ` · lancé ${ago(helper.startedAt)}`, 'muted');
-    el('p', item, helper.activity || 'Démarre', 'muted');
+    el('span', item, helper.endedAt ? ` · fini ${ago(helper.endedAt)}` : ` · lancé ${ago(helper.startedAt)}`, 'muted');
+    el('p', item, helper.activity || (helper.endedAt ? 'Mission accomplie' : 'Démarre'), 'muted');
     return item;
   }));
 

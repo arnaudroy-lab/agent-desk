@@ -117,6 +117,8 @@ export function createHookHandler({ registry, pending, hasViewers, onChange = ()
     releaseAnswered(event);
     if (delivery) {
       forget(session);
+      // Livré en fin de tour, le message ouvre une nouvelle demande.
+      if (name === 'Stop') registry.resume(session);
       respond(messageOutput(event, delivery));
       return { abort() {} };
     }

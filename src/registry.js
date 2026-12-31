@@ -21,10 +21,15 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   const agents = new Map();
   const listeners = [];
 
-  // Le temps de lire « Mission accomplie » dans la vue d'équipe.
-  const DEPARTED_MS = 15000;
+  // Les sous-agents finis restent lisibles jusqu'au message suivant ; le plafond borne un très long tour autonome.
+  const DEPARTED_MAX = 30;
+  function dropDeparted(agent) {
+    if (!agent.departed.length) return false;
+    agent.departed = [];
+    return true;
+  }
   const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, ...agent }) => ({
-    ...agent, departed: departed.filter((helper) => now() - helper.endedAt < DEPARTED_MS), background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
+    ...agent, departed: [...departed], background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
   });
   const list = () => [...agents.values()].map(publicView);
   const emit = () => listeners.forEach((fn) => fn());
@@ -107,7 +112,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
         if (name === 'SubagentStart') agent.helpers.set(event.agent_id, newHelper(event));
         else {
           const gone = agent.helpers.get(event.agent_id);
-          if (gone) agent.departed = [...agent.departed.filter((helper) => now() - helper.endedAt < DEPARTED_MS), { ...gone, endedAt: now() }];
+          if (gone) agent.departed = [...agent.departed, { ...gone, endedAt: now() }].slice(-DEPARTED_MAX);
           agent.helpers.delete(event.agent_id);
         }
         if (count !== agent.helpers.size || !known) emit();
@@ -120,6 +125,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       }
       const helped = trackHelper(agent, event);
       const backgrounded = trackBackground(agent, event);
+      if (name === 'UserPromptSubmit' && !isTaskNotice(event) && dropDeparted(agent)) emit();
       const changes = {};
       // Stop ne lève pas l'arrêt : un sous-agent en arrière-plan peut encore travailler.
       if (name === 'Stop' || name === 'Interrupt' || name === 'StopFailure') {
@@ -211,7 +217,9 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     // Relancé depuis le desk : aucun hook ne l'annonce avant son prochain outil.
     resume(id) {
       const agent = agents.get(id);
-      if (agent && assign(agent, { status: 'working', mood: 'think' })) emit();
+      if (!agent) return;
+      const dropped = dropDeparted(agent);
+      if (assign(agent, { status: 'working', mood: 'think' }) || dropped) emit();
     },
 
     requestStop(id) {

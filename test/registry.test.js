@@ -175,10 +175,11 @@ test('une commande en arrière-plan reste signalée jusqu’à sa fin', () => {
   assert.deepEqual(commands(), []);
 });
 
-test('les actions d’un sous-agent sont comptées, et son départ reste visible quelques secondes', () => {
+test('les actions d’un sous-agent sont comptées, et il reste lisible jusqu’au message suivant', () => {
   let time = 1000;
   const registry = createRegistry({ now: () => time });
   const hook = (hook_event_name, extra) => registry.applyHook({ session_id: 's1', cwd: '/x', hook_event_name, ...extra });
+  const departed = () => registry.get('s1').departed.map((h) => [h.id, h.actions, h.endedAt]);
   hook('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' });
   const read = { agent_id: 'a1', tool_name: 'Read', tool_input: { file_path: '/x/a.js' } };
   hook('PreToolUse', read);
@@ -187,7 +188,16 @@ test('les actions d’un sous-agent sont comptées, et son départ reste visible
   assert.equal(registry.get('s1').helpers[0].actions, 2);
   hook('SubagentStop', { agent_id: 'a1' });
   assert.equal(registry.get('s1').subagents, 0);
-  assert.deepEqual(registry.get('s1').departed.map((h) => [h.id, h.actions, h.endedAt]), [['a1', 2, 1000]]);
-  time += 16000;
-  assert.deepEqual(registry.get('s1').departed, []);
+  time += 3600000;
+  hook('Stop');
+  // Un avis automatique de fin de tâche n'est pas un message de l'utilisateur.
+  hook('UserPromptSubmit', { prompt: '<task-notification><task-id>t1</task-id></task-notification>' });
+  assert.deepEqual(departed(), [['a1', 2, 1000]]);
+  hook('UserPromptSubmit', { prompt: 'autre chose' });
+  assert.deepEqual(departed(), []);
+  // Une réponse écrite depuis le desk est aussi un nouveau message.
+  hook('SubagentStart', { agent_id: 'a2' });
+  hook('SubagentStop', { agent_id: 'a2' });
+  registry.resume('s1');
+  assert.deepEqual(departed(), []);
 });

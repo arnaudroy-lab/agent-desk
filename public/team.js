@@ -45,13 +45,21 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     return node;
   }
 
+  const lasted = ({ startedAt, endedAt }) => {
+    const seconds = Math.max(0, Math.round((endedAt - startedAt) / 1000));
+    return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+  };
+
   function companion(helper, gone) {
     const node = el('li', null, '', gone ? 'gone' : '');
     hero(node, { tool: 'subagent', stage: helperStage(helper.actions), mood: null }, gone ? 'idle' : 'working');
     const sheet = el('div', node);
     el('strong', sheet, helper.type);
-    el('p', sheet, `${helper.actions} action${helper.actions > 1 ? 's' : ''} · lancé ${ago(helper.startedAt)}`, 'muted');
-    el('p', sheet, gone ? '✓ Mission accomplie' : `▶ ${helper.activity || 'Éclot…'}`, 'action');
+    const when = gone ? `durée ${lasted(helper)}` : `lancé ${ago(helper.startedAt)}`;
+    el('p', sheet, `${helper.actions} action${helper.actions > 1 ? 's' : ''} · ${when}`, 'muted');
+    // Fini, on garde sa dernière action : c'est ce qui dit après coup ce qu'il a fait.
+    if (gone) el('p', sheet, '✓ Mission accomplie', 'action');
+    if (!gone || helper.activity) el('p', sheet, gone ? visible(helper.activity) : `▶ ${helper.activity || 'Éclot…'}`, gone ? 'muted' : 'action');
     return node;
   }
 
@@ -68,9 +76,10 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     if (!id) return;
     const agent = agents.find((a) => a.id === id);
     if (!agent) return close();
-    const departed = (agent.departed ?? []).filter((helper) => Date.now() - helper.endedAt < 15000);
+    const departed = agent.departed ?? [];
     // Reconstruire à chaque image ferait sauter le défilement : seulement quand quelque chose change.
-    const next = JSON.stringify([agent.id, agent.name, agent.status, agent.activity, agent.context, agent.pet, agent.helpers, departed, gradeLabel(agent)]);
+    // La minute en fait partie : sinon « lancé à l'instant » resterait figé.
+    const next = JSON.stringify([Math.floor(Date.now() / 60000), agent.id, agent.name, agent.status, agent.activity, agent.context, agent.pet, agent.helpers, departed, gradeLabel(agent)]);
     if (next === signature) return;
     signature = next;
     sprites = [];
