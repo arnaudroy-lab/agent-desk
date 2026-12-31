@@ -57,7 +57,7 @@ test('chaque compagnon a sa carte, avec une clé qui retient sa place d’une se
   const { cards } = companionCards(list);
   // La clé vient du dossier et non de la session, qui change à chaque lancement.
   assert.deepEqual(cards.map((c) => c.key), ['/p/site#0', '/p/site#1']);
-  assert.deepEqual(cards[0], { key: '/p/site#0', id: 'x1', name: 'site', status: 'working', mood: 'edit', stage: 'devops', tool: 'codex', said: '', more: 0 });
+  assert.deepEqual(cards[0], { key: '/p/site#0', id: 'x1', name: 'site', status: 'working', mood: 'edit', stage: 'devops', tool: 'codex', said: '', more: 0, robots: [], extra: 0 });
   assert.equal(cards[1].stage, 'curious');
   const many = Array.from({ length: 7 }, (_, i) => ({ ...agent(`a${i}`, i, 'idle'), name: `n${i}`, cwd: `/p/${i}` }));
   // Les agents sans fenêtre sont annoncés une seule fois.
@@ -74,4 +74,12 @@ test('un compagnon masqué laisse sa place au suivant et reste dans la liste du 
   // Masquer le premier d'un dossier ne donne pas sa clé au second.
   const twins = [{ ...agent('x', 0, 'idle'), name: 'x', cwd: '/p' }, { ...agent('y', 1, 'idle'), name: 'y', cwd: '/p' }];
   assert.deepEqual(companionCards(twins, new Set(['/p#0'])).cards.map((c) => c.key), ['/p#1']);
+});
+
+test('les sous-agents au travail suivent leur compagnon : trois robots, puis un compte', () => {
+  const helpers = [0, 8, 44, 1].map((actions, i) => ({ id: `h${i}`, type: 'Explore', actions }));
+  const { cards } = companionCards([{ ...agent('a', 0, 'working'), name: 'n', cwd: '/p', helpers, departed: [{ id: 'fini', actions: 3 }] }]);
+  // Le dessin du robot suit le nombre d'actions ; les partis ne restent pas sur le bureau.
+  assert.deepEqual(cards[0].robots, ['curious', 'developer', 'master']);
+  assert.equal(cards[0].extra, 1);
 });

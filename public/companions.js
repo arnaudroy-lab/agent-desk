@@ -32,13 +32,22 @@ function show() {
   const root = document.getElementById('companion');
   const bubble = root.appendChild(document.createElement('div'));
   bubble.className = 'bubble';
-  const canvas = root.appendChild(document.createElement('canvas'));
+  const figure = root.appendChild(document.createElement('div'));
+  figure.className = 'figure';
+  const canvas = figure.appendChild(document.createElement('canvas'));
   canvas.width = canvas.height = 256;
+  const team = figure.appendChild(document.createElement('div'));
+  team.className = 'team';
+  let robots = [];
   const name = root.appendChild(document.createElement('span'));
   name.className = 'name';
   let card = null;
   let frame = 0;
-  const draw = () => card && drawSprite(canvas, card.status, frame, { stage: card.stage, mood: card.mood, tool: card.tool });
+  const draw = () => {
+    if (!card) return;
+    drawSprite(canvas, card.status, frame, { stage: card.stage, mood: card.mood, tool: card.tool });
+    for (const robot of robots) drawSprite(robot.canvas, 'working', frame, { stage: robot.stage, mood: null, tool: 'subagent' });
+  };
 
   window.showCompanion = (next) => {
     card = next;
@@ -46,6 +55,15 @@ function show() {
     bubble.textContent = visible(card.said);
     bubble.hidden = !card.said;
     name.textContent = visible(card.more ? `${card.name} +${card.more}` : card.name);
+    robots = card.robots.map((stage) => {
+      const small = document.createElement('canvas');
+      small.width = small.height = 128;
+      return { canvas: small, stage };
+    });
+    const rest = document.createElement('small');
+    rest.textContent = `+${card.extra}`;
+    team.replaceChildren(...robots.map((robot) => robot.canvas), ...(card.extra ? [rest] : []));
+    team.hidden = !robots.length;
     draw();
     // La fenêtre épouse son personnage : rien d'autre ne gêne les clics sur le bureau.
     native?.postMessage({ size: [root.offsetWidth, root.offsetHeight] });

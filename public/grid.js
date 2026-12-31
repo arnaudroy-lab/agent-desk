@@ -1,3 +1,5 @@
+import { helperStage } from './levels.js';
+
 export const PAGE_SIZE = 16;
 
 export const needsYou = (agent) => agent.requests.length > 0 || ['waiting', 'working', 'stopping'].includes(agent.status);
@@ -63,6 +65,9 @@ export function companionCards(agents, hidden = new Set()) {
     cards: shown.map((a, index) => ({
       key: keys.get(a), id: a.id, name: a.name, status: a.status, mood: a.mood ?? null,
       stage: a.pet?.stage ?? 'curious', tool: a.tool ?? null, said: bubbleText(a), more: index ? 0 : more,
+      // Trois robots tiennent sous le personnage ; les autres sont comptés.
+      robots: (a.helpers ?? []).slice(0, 3).map((helper) => helperStage(helper.actions)),
+      extra: Math.max(0, (a.helpers ?? []).length - 3),
     })),
     all: alive.map((a) => ({ key: keys.get(a), name: a.name, tool: a.tool ?? null })),
   };

@@ -34,7 +34,7 @@ node bin/agent-desk.js uninstall
 
 *Agents de démonstration.*
 
-**Compagnons sur le bureau :** un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtres. Il tape quand l’agent travaille et affiche une bulle quand il a quelque chose à dire. Un clic ouvre sa fiche, un glisser place chacun où tu veux (sa place est retenue par dossier), et un clic droit sur l’un d’eux le masque. Le menu de l’icône (clic droit) choisit lesquels afficher, ou les masque tous.
+**Compagnons sur le bureau :** un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtres. Il tape quand l’agent travaille et affiche une bulle quand il a quelque chose à dire. Ses sous-agents au travail le suivent en mini-robots. Un clic ouvre sa fiche, un glisser place chacun où tu veux (sa place est retenue par dossier), et un clic droit sur l’un d’eux le masque. Le menu de l’icône (clic droit) choisit lesquels afficher, ou les masque tous.
 
 ```bash
 sh mac/build.sh
