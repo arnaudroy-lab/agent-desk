@@ -26,6 +26,12 @@ node bin/agent-desk.js uninstall
 
 ## App Mac (barre des menus)
 
+![Le popup : la grille des agents, puis la fiche d’un agent qui demande une autorisation](docs/images/app-popup.png)
+
+![La grande fenêtre : la grille et la fiche côte à côte](docs/images/app-fenetre.png)
+
+*Agents de démonstration.*
+
 ```bash
 sh mac/build.sh
 open "mac/build/Agent Desk.app"
@@ -68,6 +74,10 @@ npm test
 
 ## Écran rond (ESP32-S3)
 
+![Écran rond : agent au travail, demande d’autorisation, question à choix multiple](docs/images/ecran-rond.png)
+
+*Rendu en simulateur, avec des agents de démonstration.*
+
 La carte Waveshare ESP32-S3-Touch-LCD-1.46, branchée en USB, affiche un agent à la fois : personnage, état, nom et niveau. Un glissement vers la gauche passe au suivant, vers la droite au précédent, un agent qui a besoin de toi passe devant, sinon celui qui vient de se mettre au travail. Elle permet aussi d'agir :
 
 - **Autorisation :** la commande s'affiche, avec « Refuser » et « Autoriser » (appui maintenu). Si elle ne tient pas en entier (plus de 200 caractères, plus de 6 lignes, accents ou caractères spéciaux), la carte ne propose que « Refuser » : à voir sur le Mac.
@@ -83,6 +93,10 @@ Elle reçoit les noms, états et niveaux, et le texte d'une commande seulement q
 - Revenir au programme d'usine : flasher à l'adresse 0x0 le fichier `.bin` du dossier `firmware/` des exemples.
 
 ## Écran 4 pouces (ESP32-4848S040)
+
+![Écran 4 pouces : la grille des agents et la fiche d’une demande d’autorisation](docs/images/ecran-4-pouces.png)
+
+*Rendu en simulateur : la carte n’a pas encore été essayée.*
 
 La carte Guition ESP32-4848S040 reprend le popup, sans la saisie de texte. **Ce programme n'a pas encore été essayé sur la carte**, seulement dans un simulateur sur le Mac.
 
