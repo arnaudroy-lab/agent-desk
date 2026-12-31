@@ -65,6 +65,8 @@ La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temp
 
 ### Fiche de personnage
 
+<p align="center"><img src="docs/images/fiche-personnage.png" width="360" alt="Fiche d’un agent : classe Forgeron, quatre caractéristiques, trophées et journal des quêtes"></p>
+
 La fiche d’un agent montre ce que son héros a fait : **Exploration** (lectures, recherches), **Forge** (modifications), **Combat** (commandes) et **Commandement** (sous-agents). La plus forte donne sa classe : Éclaireur, Forgeron, Guerrier ou Capitaine. Sept trophées se gagnent, et chaque message envoyé devient une quête, avec sa durée et son équipe.
 
 Les compteurs et le journal sont enregistrés par session dans `~/.agent-desk/pets.json`, lisible par ton compte seulement. De chaque message, le journal garde la première ligne, 60 caractères au plus : n’y commence pas par un secret. Seuls les 100 journaux les plus récents sont conservés, et une quête encore en cours à l’arrêt du desk n’est pas gardée.

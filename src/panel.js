@@ -139,7 +139,8 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
       const running = agent.background.length;
       // L'outil précède le niveau sur chaque tuile, Claude compris : on reconnaît l'agent au même endroit.
       const meta = running ? `arrière-plan${running > 1 ? ` (${running})` : ''}`
-        : `${TOOL_LABELS[agent.tool] ?? 'Claude'} · ${agent.unseen ? 'fini' : level}${agent.subagents ? ` · +${agent.subagents}` : ''}`;
+        // La tuile est étroite : avec des sous-agents, le niveau s'abrège et le second point disparaît.
+        : `${TOOL_LABELS[agent.tool] ?? 'Claude'} · ${agent.unseen ? 'fini' : agent.subagents ? `N.${agent.pet?.level ?? 1}` : level}${agent.subagents ? ` +${agent.subagents}` : ''}`;
       const flags = `${waits(agent) ? 'w' : ''}${needsYou(agent) ? 'n' : ''}`;
       return ['A', keyOf(agent), agent.status, agent.pet?.level ?? 1, agent.pet?.stage ?? 'curious', agent.mood ?? '-',
         badgeColor(agent.cwd).slice(1), percent(agent.context), slots.get(agent.id) ?? 0, flags || '-', line(agent.name, 24), meta, agent.tool ?? 'claude'];

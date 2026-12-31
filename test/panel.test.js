@@ -153,6 +153,11 @@ test('la tuile nomme l’outil avant le niveau, Claude compris', () => {
   assert.deepEqual(of(lines(), 'A').map((line) => line[11]), ['Claude · Niv. 9', 'Codex · Niv. 9', 'Claude · fini']);
 });
 
+test('avec des sous-agents, le niveau s’abrège pour que la tuile ne coupe rien', () => {
+  const { lines } = desk(agent({ subagents: 2 }), agent({ id: 'fin', unseen: true, subagents: 1 }));
+  assert.deepEqual(of(lines(), 'A').map((line) => line[11]), ['Claude · N.9 +2', 'Claude · fini +1']);
+});
+
 test('sans taille de contexte, la fiche montre les compteurs sans jauge', () => {
   const { lines, send } = desk(agent({ tool: 'cursor', contextSize: 0, contextTokens: 0, context: 0 }));
   send('SHOW', 'abcdef12');
