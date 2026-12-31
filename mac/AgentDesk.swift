@@ -221,6 +221,12 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     window.contentView = makeWebView()
     window.center()
     window.setFrameAutosaveName("grid")
+    // Quitter l'app avec un tiroir ouvert mémorise la fenêtre élargie : sans fiche, ce surplus reste noir.
+    if window.frame.width > gridWidth {
+      var frame = window.frame
+      frame.size.width = gridWidth
+      window.setFrame(frame, display: false)
+    }
     grown = 0
     (window.contentView as? WKWebView)?.load(URLRequest(url: url))
     self.window = window
