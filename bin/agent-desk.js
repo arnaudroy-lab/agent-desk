@@ -34,14 +34,15 @@ async function start() {
   const settings = createSettings({ path: DESK_SETTINGS });
   const paths = { claude: SETTINGS, ...Object.fromEntries(Object.entries(TOOLS).map(([tool, { path }]) => [tool, path])) };
   const hooks = createHookManager({ paths, url: HOOK_URL, node: process.execPath, relay: RELAY });
-  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks });
+  const store = createPetStore({ path: PETS, levels: (tool) => settings.levels[tool] });
+  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {
     const panel = createPanel({ run: newRun(), snapshot: server.snapshot, handler: server.handler, controls: server.controls, holdSeconds: () => settings.holdSeconds });
     startLink(createBoardLink({ path: settings.panel, render: panel.frame, onCommand: panel.command, onSent: panel.sent }));
   }
   startPolling(registry);
-  startTracker(registry, createUsageReader({ root: join(CLAUDE_DIR, 'projects') }), createPetStore({ path: PETS, levels: (tool) => settings.levels[tool] }));
+  startTracker(registry, createUsageReader({ root: join(CLAUDE_DIR, 'projects') }), store);
   const printLink = () => console.log(`Agent Desk : ${server.url}/#code=${server.createCode()}`);
   printLink();
   console.log('Lien à usage unique, valable 10 minutes. Entrée : nouveau lien. Ctrl+C : arrêter.');

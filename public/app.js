@@ -5,6 +5,10 @@ import { cells, pageCount, needsYou, waitingPages } from './grid.js';
 import { visible } from './text.js';
 import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
 import { createLevelWatch, partyStage } from './celebrate.js';
+import { createAlertWatch } from './alerts.js';
+import { createTavern } from './tavern.js';
+import { bossFor, drawBoss } from './boss.js';
+import { createChronicle } from './chronicle.js';
 
 const tilesBox = document.getElementById('tiles');
 const pagesBox = document.getElementById('pages');
@@ -17,6 +21,8 @@ const tiles = new Map(); // id de session → éléments de la tuile
 const requestNodes = new Map(); // id de demande → formulaire, gardé pour ne pas perdre la saisie
 let agents = [];
 let view = 'all';
+// La taverne remplace la grille sans toucher au filtre ni à la page.
+let inTavern = false;
 let page = 0;
 let selected = null;
 // Un barème par outil ; le desk envoie les valeurs réglées.
@@ -25,6 +31,7 @@ let frame = 0;
 // Les héros qui viennent de monter de niveau : id → détails de la fête.
 const watchLevels = createLevelWatch();
 let parties = new Map();
+const newAlerts = createAlertWatch();
 // Un clic sur « Autoriser » juste après un changement de contenu viserait peut-être une autre commande.
 let armedAt = 0;
 const ARM_DELAY_MS = 500;
@@ -161,13 +168,16 @@ function tileView(id) {
   canvas.width = canvas.height = 256;
   const name = el('span', face, '', 'name');
   const meta = el('span', face, '', 'meta');
+  const boss = el('canvas', root, '', 'tile-boss');
+  boss.width = boss.height = 48;
   root.onclick = () => {
+    chronicle.close();
     selected = selected === id ? null : id;
     closeConfig();
     arm();
     render();
   };
-  return { root, canvas, name, meta, agent: null };
+  return { root, canvas, name, meta, boss, agent: null };
 }
 
 function updateTile(tile, agent) {
@@ -191,6 +201,12 @@ function updateTile(tile, agent) {
   // La nouveauté prend la place du compteur, le temps de la fête.
   if (party) tile.meta.textContent = party.from ? 'Évolution !' : `Niveau ${party.level} !`;
   if (running) tile.root.title += ' · commande en arrière-plan';
+  const boss = bossFor(agent, Date.now());
+  tile.boss.hidden = !boss;
+  if (boss) {
+    drawBoss(tile.boss, boss.kind, frame);
+    tile.root.title += ` · ${boss.name}, ${boss.hp} %`;
+  }
   drawSprite(tile.canvas, agent.status, frame, spriteOptions(agent));
 }
 
@@ -223,9 +239,10 @@ function renderTiles() {
     return tile.root;
   });
   setChildren(tilesBox, nodes);
-
   const waiting = waitingPages(agents);
-  pagesBox.hidden = count < 2;
+  tilesBox.hidden = inTavern;
+  // La salle accueille tout le monde d'un coup : pas de pages à tourner.
+  pagesBox.hidden = inTavern || count < 2;
   setChildren(pagesBox, Array.from({ length: count }, (_, i) => {
     pageButtons[i] ??= button(null, String(i + 1), '', () => {
       page = i;
@@ -235,7 +252,7 @@ function renderTiles() {
     pageButtons[i].setAttribute('aria-pressed', String(i === page));
     return pageButtons[i];
   }));
-  empty.hidden = list.length > 0;
+  empty.hidden = inTavern || list.length > 0;
   empty.textContent = view === 'need' ? 'Personne n’a besoin de toi.' : 'Aucun agent en cours.';
 }
 
@@ -275,6 +292,12 @@ function buildCard(id) {
   const helpers = section('Sous-agents');
   const helperList = el('ul', helpers.box, '', 'members');
   button(helpers.box, 'Équipe', 'team-open', () => team.open(id, agents));
+  const fight = section('Boss');
+  fight.box.className = 'fight';
+  const monster = el('canvas', fight.box);
+  monster.width = monster.height = 96;
+  const life = el('progress', fight.box);
+  life.max = 100;
   const hero = section('Héros');
   const skills = el('dl', hero.box, '', 'skills');
   const bars = SKILLS.map((skill) => {
@@ -351,7 +374,7 @@ function buildCard(id) {
   });
   return {
     id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life,
   };
 }
 
@@ -420,6 +443,15 @@ function renderSaga(card, agent) {
   }));
 }
 
+function renderBoss(card, agent) {
+  const boss = bossFor(agent, Date.now());
+  card.fight.box.hidden = !boss;
+  if (!boss) return;
+  card.fight.heading.textContent = `${boss.name} · ${boss.hp} % de vie`;
+  card.life.value = boss.hp;
+  drawBoss(card.monster, boss.kind, frame);
+}
+
 function renderPanel() {
   const agent = agents.find((a) => a.id === selected);
   if (!agent) {
@@ -456,6 +488,7 @@ function renderPanel() {
   card.sprites = rows.map((row) => row.sprite);
   card.helperList.replaceChildren(...rows.map((row) => row.node));
 
+  renderBoss(card, agent);
   renderSaga(card, agent);
 
   card.background.box.hidden = !agent.background.length;
@@ -650,6 +683,7 @@ function hooksPane() {
 
 function openConfig() {
   if (!configBox.hidden) return closeConfig();
+  chronicle.close();
   team.close();
   close();
   // Même construction que la fiche d'un agent : titre, sections, barre du bas toujours en vue.
@@ -733,6 +767,7 @@ window.deskOpen = (id) => {
   page = Array.from({ length: pageCount(agents) }, (_, i) => i).find((i) => cells(agents, i).some((a) => a?.id === id)) ?? 0;
   team.close();
   closeConfig();
+  chronicle.close();
   arm();
   render();
 };
@@ -754,6 +789,8 @@ function render() {
   for (const id of requestNodes.keys()) if (!pending.has(id)) requestNodes.delete(id);
   renderTiles();
   renderPanel();
+  tavern.render(agents, frame, inTavern);
+  document.getElementById('tavern-open').setAttribute('aria-pressed', String(inTavern));
 
   const waits = (a) => a.requests.length > 0 || a.status === 'waiting';
   const waiting = agents.filter(waits).length;
@@ -777,9 +814,14 @@ function render() {
 for (const [name, node] of Object.entries(viewButtons)) {
   node.onclick = () => {
     view = name;
+    inTavern = false;
     render();
   };
 }
+document.getElementById('tavern-open').onclick = () => {
+  inTavern = !inTavern;
+  render();
+};
 holdSelect.onchange = () => post('/api/settings', { holdSeconds: Number(holdSelect.value) });
 addEventListener('keydown', (event) => {
   // La vue d'équipe est par-dessus le reste : ses touches passent avant.
@@ -788,7 +830,10 @@ addEventListener('keydown', (event) => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') team.next(event.key === 'ArrowRight' ? 1 : -1, agents);
     return;
   }
-  if (event.key === 'Escape') return configBox.hidden ? close() : closeConfig();
+  if (event.key === 'Escape') {
+    if (chronicle.opened) return chronicle.close();
+    return configBox.hidden ? close() : closeConfig();
+  }
   // Les flèches servent aussi à écrire et à choisir une option : on les laisse alors au formulaire.
   if (event.target.matches?.('input, textarea, select') || !selected || !configBox.hidden) return;
   if (event.key === 'ArrowRight') selectNext(1);
@@ -810,11 +855,16 @@ async function connect() {
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
     parties = watchLevels(agents);
+    // L'app Mac en fait une notification ; dans un navigateur, l'écran suffit.
+    for (const alert of newAlerts(agents)) window.webkit?.messageHandlers?.desk?.postMessage({ alert });
     render();
     team.render(agents);
   };
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
+const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id) });
+const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
+document.getElementById('chronicle-open').onclick = chronicle.toggle;
 connect();
 
 setInterval(() => {
@@ -827,9 +877,18 @@ setInterval(() => {
   if (shown) drawSprite(card.canvas, shown.status, frame, spriteOptions(shown));
   for (const { canvas, status, options } of shown ? card.sprites : []) drawSprite(canvas, status, frame, options);
   team.animate(frame);
+  tavern.animate(frame);
+  for (const { boss, agent } of tiles.values()) {
+    const found = agent && bossFor(agent, Date.now());
+    if (found) drawBoss(boss, found.kind, frame);
+  }
+  const fought = shown && bossFor(shown, Date.now());
+  if (fought) drawBoss(card.monster, fought.kind, frame);
   // Une fois par seconde : les robots partis s'effacent sans attendre un nouvel événement du desk.
   if (frame % 8 === 0) {
     team.render(agents);
+    // Un boss paraît avec le temps : la grille le montre sans attendre le desk.
+    if (agents.some((a) => Boolean(bossFor(a, Date.now())) === tiles.get(a.id)?.boss.hidden)) render();
     // La fête finie, la tuile reprend son allure sans attendre le desk.
     const before = parties.size;
     parties = watchLevels(agents);

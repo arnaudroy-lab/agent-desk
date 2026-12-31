@@ -21,6 +21,8 @@
       <option value="540">9 min</option>
     </select>
   </label>
+  <button id="tavern-open" title="Taverne" aria-label="Basculer entre la grille et la taverne" aria-pressed="false">🍺</button>
+  <button id="chronicle-open" title="Chronique du jour" aria-label="Ouvrir la chronique du jour">📜</button>
   <button id="config-open" title="Réglages" aria-label="Régler les niveaux et les hooks">⚙</button>
 </header>
 <div id="stats">
@@ -34,10 +36,12 @@
     <div id="tiles"></div>
     <nav id="pages" hidden></nav>
     <p id="empty" hidden></p>
+    <section id="tavern" hidden></section>
   </main>
   <aside id="panel" hidden></aside>
   <aside id="config" hidden></aside>
   <aside id="team" hidden></aside>
+  <aside id="chronicle" hidden></aside>
 </div>
 <script type="module" src="app.js"></script>
 </html>

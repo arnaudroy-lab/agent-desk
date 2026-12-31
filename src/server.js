@@ -20,6 +20,11 @@ const FILES = {
   '/grid.js': ['grid.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/saga.js': ['saga.js', 'text/javascript'],
+  '/alerts.js': ['alerts.js', 'text/javascript'],
+  '/tavern.js': ['tavern.js', 'text/javascript'],
+  '/tavern.webp': ['tavern.webp', 'image/webp'],
+  '/chronicle.js': ['chronicle.js', 'text/javascript'],
+  '/boss.js': ['boss.js', 'text/javascript'],
   '/celebrate.js': ['celebrate.js', 'text/javascript'],
   '/companions.html': ['companions.html', 'text/html'],
   '/companions.js': ['companions.js', 'text/javascript'],
@@ -60,7 +65,7 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, now = Date.now }) {
   const viewers = new Set();
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
@@ -131,6 +136,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       handler.stop(body.sessionId);
       return { ok: true };
     },
+    '/api/chronicle': (body) => (chronicle ? { ok: true, ...chronicle(Number(body.since) || 0) } : { ok: false }),
     '/api/force-stop': (body) => forceStop(body.sessionId),
     '/api/seen': (body) => {
       registry.markSeen(body.sessionId);

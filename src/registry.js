@@ -18,7 +18,8 @@ function describe(event) {
 export const isTaskNotice = (event) => typeof event.prompt === 'string' && event.prompt.startsWith('<task-notification>');
 
 const DEED_OF_MOOD = { read: 'explore', web: 'explore', edit: 'forge', run: 'combat' };
-const QUESTS_MAX = 10;
+// La chronique du jour se lit dans ces journaux : assez longs pour une grosse journée.
+const QUESTS_MAX = 50;
 
 // Le titre reste en mémoire seulement : la première ligne du message, jamais les balises d'une commande.
 function questTitle(prompt) {
@@ -38,7 +39,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     return true;
   }
   const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, deeds, quests, ...agent }) => ({
-    ...agent, quests: quests.map(({ failed, ...quest }) => quest), departed: [...departed], background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
+    ...agent, quests: quests.map((quest) => ({ ...quest })), departed: [...departed], background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
   });
   const list = () => [...agents.values()].map(publicView);
   const emit = () => listeners.forEach((fn) => fn());
@@ -92,16 +93,17 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     const name = event.hook_event_name;
     const quest = openQuest(agent);
     if (name === 'UserPromptSubmit' && !isTaskNotice(event) && !quest) {
-      agent.quests = [...agent.quests, { title: questTitle(event.prompt), startedAt: now(), endedAt: null, team: 0, done: false, failed: false }].slice(-QUESTS_MAX);
+      agent.quests = [...agent.quests, { title: questTitle(event.prompt), project: basename(agent.cwd) || agent.name, startedAt: now(), endedAt: null, team: 0, done: false, actions: 0, failures: 0 }].slice(-QUESTS_MAX);
       return true;
     }
     if (!quest) return false;
-    if (name === 'PostToolUseFailure') quest.failed = true;
+    if (name === 'PreToolUse') quest.actions++;
+    if (name === 'PostToolUseFailure') quest.failures++;
     if (name !== 'Stop' && name !== 'Interrupt' && name !== 'StopFailure') return false;
     Object.assign(quest, { endedAt: now(), done: name === 'Stop' });
     if (quest.done) {
       earn(agent, 'quests');
-      if (!quest.failed) earn(agent, 'clean');
+      if (!quest.failures) earn(agent, 'clean');
     }
     return true;
   }

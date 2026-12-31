@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -199,4 +199,13 @@ test('les hooks se consultent et se posent avec le jeton du desk seulement', asy
   assert.equal(calls.length, 0);
   assert.equal((await (await ask({ tool: 'codex', action: 'install' })).json()).ok, true);
   assert.deepEqual(calls, [['codex', 'install']]);
+});
+
+test('le décor de la taverne est servi comme image', async (t) => {
+  const { startServer } = await import('../src/server.js');
+  const server = await startServer({ port: 0, token: 't', registry: createRegistry(), pending: createPending(), forceStop: () => ({}) });
+  t.after(() => server.close());
+  const response = await fetch(`${server.url}/tavern.webp`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/webp');
 });

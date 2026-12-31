@@ -1,0 +1,23 @@
+// Ce qui mérite de déranger : une demande à laquelle toi seul peux répondre.
+import { bubbleText } from './grid.js';
+import { visible } from './text.js';
+
+export function createAlertWatch() {
+  let known = new Set();
+  return (agents) => {
+    const current = new Map();
+    for (const agent of agents) {
+      // Une fin de tour retenue n'est pas une urgence : elle sonnerait à chaque message.
+      const request = agent.requests.find((r) => r.kind !== 'reply');
+      if (request) current.set(request.id, agent);
+      else if (agent.status === 'waiting') current.set(`${agent.id}:waiting`, agent);
+    }
+    const fresh = [...current].filter(([key]) => !known.has(key));
+    known = new Set(current.keys());
+    return fresh.map(([, agent]) => ({
+      id: agent.id,
+      title: visible(`${agent.name} a besoin de toi`),
+      text: visible(bubbleText(agent)).slice(0, 160),
+    }));
+  };
+}

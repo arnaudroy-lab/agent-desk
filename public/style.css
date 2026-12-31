@@ -232,3 +232,38 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .quests li.open { border-left-color: #ffd23f; }
 .quests li.lost { border-left-color: #454954; }
 .quests p { margin: 2px 0 0; }
+
+/* La chronique : le même tiroir que les réglages. */
+#chronicle { --accent: #ffd23f; --mono: ui-monospace, "SF Mono", Menlo, monospace; position: fixed; z-index: 6; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto;
+  background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font-family: var(--mono); font-size: 13px; animation: slide-in 220ms ease-out; }
+#chronicle .body { padding: 0 16px 16px; }
+@media (max-width: 520px) { #chronicle { width: 100vw; border-left: 0; overscroll-behavior: contain; } }
+@media (prefers-reduced-motion: reduce) { #chronicle { animation-duration: 1ms; } }
+
+/* La taverne : une salle carrée, à la place et à la taille de la grille. */
+#tavern { border: 2px solid #3a2a1c; border-radius: 12px; overflow: hidden; }
+.room { position: relative; aspect-ratio: 1; }
+.room .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* La table passe devant les héros mais sous leurs noms ; le bouton ne doit donc pas créer son propre plan. */
+.room .front { z-index: 2; pointer-events: none; }
+.room .guest { position: absolute; width: 16%; margin: -16% 0 0 -8%; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; }
+.room .guest canvas { display: block; position: relative; z-index: 1; width: 100%; aspect-ratio: 1; }
+.room .guest span { position: absolute; z-index: 3; top: 100%; left: 50%; translate: -50% 0; max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0 4px; border-radius: 3px; border-bottom: 2px solid var(--status); background: #17120ed9; color: #f4e6c8; font: 10px/1.5 ui-monospace, Menlo, monospace; }
+.room .guest:hover span, .room .guest:focus-visible span { background: #f0953c; color: #17120e; }
+
+/* Les boss : un petit monstre en coin de tuile, et sa jauge de vie dans la fiche. */
+.tile { position: relative; }
+.tile-boss { position: absolute; left: 6px; top: 6px; width: 28%; aspect-ratio: 1; image-rendering: pixelated; }
+.fight canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.fight progress { width: 100%; accent-color: #e5484d; }
+
+/* Les boutons à icône de l'en-tête : resserrés, ils tiennent sur une ligne en popup comme en grand. */
+header { column-gap: 6px; }
+header nav button { margin: 0 2px 0 0; padding: 5px 8px; }
+header .hold, header .hold select { letter-spacing: 0.02em; }
+header h1 { font-size: 17px; letter-spacing: 0.06em; }
+header .hold { gap: 4px; }
+header .hold select { padding: 5px 2px; }
+#tavern-open, #chronicle-open, #config-open { padding: 5px 6px; margin: 0; }
+#tavern-open[aria-pressed="true"] { border-color: #f0953c; background: #4a2c14; }

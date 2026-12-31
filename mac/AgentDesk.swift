@@ -3,6 +3,7 @@
 // aucun code ni jeton n'est écrit sur disque.
 import Cocoa
 import ServiceManagement
+import UserNotifications
 import WebKit
 
 private let info = Bundle.main.infoDictionary ?? [:]
@@ -271,6 +272,84 @@ final class Companions: NSObject, WKScriptMessageHandler {
   }
 }
 
+/// L'alerte : une notification et un petit air 8 bits, chacun désactivable depuis le menu.
+final class Alerts: NSObject, UNUserNotificationCenterDelegate {
+  var onOpen: ((String) -> Void)?
+  private let silentKey = "alertSoundOff"
+  private let mutedKey = "alertsOff"
+  private let chime = NSSound(data: Alerts.tune())
+
+  var enabled: Bool {
+    get { !UserDefaults.standard.bool(forKey: mutedKey) }
+    set { UserDefaults.standard.set(!newValue, forKey: mutedKey) }
+  }
+  var soundEnabled: Bool {
+    get { !UserDefaults.standard.bool(forKey: silentKey) }
+    set {
+      UserDefaults.standard.set(!newValue, forKey: silentKey)
+      // Réactivé : on entend tout de suite à quoi il ressemble.
+      if newValue { chime?.play() }
+    }
+  }
+
+  override init() {
+    super.init()
+    UNUserNotificationCenter.current().delegate = self
+  }
+
+  func send(id: String, title: String, text: String) {
+    if soundEnabled { chime?.stop(); chime?.play() }
+    guard enabled else { return }
+    let center = UNUserNotificationCenter.current()
+    // Demandée à la première alerte seulement, au moment où l'on comprend pourquoi.
+    center.requestAuthorization(options: [.alert]) { granted, _ in
+      guard granted else { return }
+      let content = UNMutableNotificationContent()
+      content.title = title
+      content.body = text
+      content.userInfo = ["agent": id]
+      // Un seul avis par agent : le nouveau remplace l'ancien.
+      center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+  }
+
+  // Sans ceci, rien ne s'affiche quand l'app est au premier plan.
+  func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+    done([.banner])
+  }
+
+  func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void) {
+    let id = response.notification.request.content.userInfo["agent"] as? String
+    DispatchQueue.main.async { if let id { self.onOpen?(id) } }
+    done()
+  }
+
+  /// Quatre notes carrées qui montent, fabriquées ici : pas de fichier son à embarquer.
+  private static func tune() -> Data {
+    let rate = 22050
+    var samples: [Int16] = []
+    for (pitch, length) in [(523.25, 0.08), (659.25, 0.08), (783.99, 0.08), (1046.5, 0.22)] {
+      let count = Int(Double(rate) * length)
+      for index in 0..<count {
+        let high = (Double(index) * pitch / Double(rate)).truncatingRemainder(dividingBy: 1) < 0.5
+        let fade = 1 - Double(index) / Double(count)
+        samples.append(Int16((high ? 1 : -1) * 5000 * fade))
+      }
+    }
+    var data = Data()
+    func text(_ value: String) { data.append(contentsOf: Array(value.utf8)) }
+    func number<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+    text("RIFF"); number(UInt32(36 + samples.count * 2)); text("WAVEfmt ")
+    number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+    number(UInt32(rate)); number(UInt32(rate * 2)); number(UInt16(2)); number(UInt16(16))
+    text("data"); number(UInt32(samples.count * 2))
+    samples.forEach { number($0) }
+    return data
+  }
+}
+
 final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, NSWindowDelegate {
   var onCount: ((Int) -> Void)?
   var onPin: ((Bool) -> Void)?
@@ -287,6 +366,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
   // Une seule demande de lien à la fois : deux lignes envoyées d'affilée n'en donneraient qu'un.
   private var asking = false
   let companions = Companions()
+  let alerts = Alerts()
   private var window: NSWindow?
   // La grille seule, puis la place du panneau de détail quand il est ouvert (460 dans style.css).
   private let gridWidth: CGFloat = 592
@@ -371,6 +451,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     preferredContentSize = root.frame.size
 
     companions.onOpen = { [weak self] id in self?.openCompanion(id) }
+    alerts.onOpen = { [weak self] id in self?.openCompanion(id) }
     desk.onLink = { [weak self] url in self?.open(url) }
     desk.onStop = { [weak self] text in self?.showStopped(text) }
     restart()
@@ -510,6 +591,11 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
 
   func userContentController(_ controller: WKUserContentController, didReceive script: WKScriptMessage) {
     if let count = script.body as? Int { onCount?(count) }
+    // Le popup et la grande fenêtre voient les mêmes demandes : seul le popup, toujours chargé, alerte.
+    if let message = script.body as? [String: Any], let alert = message["alert"] as? [String: String],
+       script.webView === web, let id = alert["id"], let title = alert["title"] {
+      alerts.send(id: id, title: title, text: alert["text"] ?? "")
+    }
     // Seule la grande fenêtre change de taille, pas le popup.
     if let message = script.body as? [String: Any], let shown = message["panel"] as? Bool,
        let window, script.webView === window.contentView {
@@ -618,6 +704,8 @@ final class App: NSObject, NSApplicationDelegate {
     add("Garder le desk au premier plan", #selector(toggleKeepOnTop), checked: panel.isPinned)
     add("Ouvrir en grand", #selector(openFull))
     addCompanionsMenu(to: menu)
+    add("Notifier quand un agent a besoin de moi", #selector(toggleAlerts), checked: panel.alerts.enabled)
+    add("Jouer un son", #selector(toggleSound), checked: panel.alerts.soundEnabled)
     menu.addItem(.separator())
     let login = menu.addItem(withTitle: "Lancer à l’ouverture de session", action: #selector(toggleLogin), keyEquivalent: "")
     login.target = self
@@ -630,6 +718,10 @@ final class App: NSObject, NSApplicationDelegate {
     item.button?.performClick(nil)
     item.menu = nil
   }
+
+  @objc private func toggleAlerts() { panel.alerts.enabled.toggle() }
+
+  @objc private func toggleSound() { panel.alerts.soundEnabled.toggle() }
 
   @objc private func toggleLogin() {
     panel.setLogin(!panel.loginEnabled)

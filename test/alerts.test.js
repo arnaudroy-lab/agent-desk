@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAlertWatch } from '../public/alerts.js';
+
+const agent = (more = {}) => ({ id: 'a', name: 'boutique', tool: 'claude', status: 'working', requests: [], ...more });
+const permission = { id: 'r1', kind: 'permission', toolName: 'Bash', toolInput: { command: 'npm test' } };
+
+test('une demande sonne une fois, pas à chaque mise à jour', () => {
+  const watch = createAlertWatch();
+  assert.deepEqual(watch([agent()]), []);
+  const asking = [agent({ status: 'permission', requests: [permission] })];
+  assert.deepEqual(watch(asking), [{ id: 'a', title: 'boutique a besoin de toi', text: 'Autoriser npm test ?' }]);
+  assert.deepEqual(watch(asking), []);
+});
+
+test('une attente dans l’outil sonne à nouveau si elle revient ; une fin de tour retenue ne sonne pas', () => {
+  const watch = createAlertWatch();
+  assert.equal(watch([agent({ status: 'waiting' })]).length, 1);
+  watch([agent()]);
+  assert.equal(watch([agent({ status: 'waiting' })]).length, 1);
+  assert.deepEqual(watch([agent({ status: 'reply', requests: [{ id: 'r2', kind: 'reply' }] })]), []);
+});

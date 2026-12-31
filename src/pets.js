@@ -2,6 +2,7 @@ import { readFileSync, renameSync } from 'node:fs';
 import { mkdir, writeFile, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { progressFor } from '../public/levels.js';
+import { TROPHIES, trophiesFor } from '../public/saga.js';
 
 // Le barème par défaut est celui d'agents-deck ; il se règle depuis le desk (voir public/levels.js).
 export { progressFor };
@@ -25,7 +26,7 @@ function load(path) {
 
 // Des compteurs, des places et le journal des quêtes : de chaque message, seulement le titre.
 const JOURNALS_MAX = 100;
-export function createPetStore({ path, levels = () => undefined }) {
+export function createPetStore({ path, levels = () => undefined, now = Date.now }) {
   const pets = new Map(Object.entries(load(path)));
   let dirty = false;
 
@@ -52,6 +53,7 @@ export function createPetStore({ path, levels = () => undefined }) {
     // Les hauts faits s'additionnent ; l'équipe, elle, garde son record.
     record(id, deeds) {
       const entry = pet(id);
+      const had = new Set(trophiesFor(entry.saga).map((trophy) => trophy.id));
       for (const [key, count] of Object.entries(deeds)) {
         entry.saga ??= {};
         const value = key === 'squad' ? Math.max(entry.saga[key] ?? 0, count) : (entry.saga[key] ?? 0) + count;
@@ -60,7 +62,30 @@ export function createPetStore({ path, levels = () => undefined }) {
           dirty = true;
         }
       }
+      // La date du trophée, pour la chronique du jour où il a été gagné.
+      for (const trophy of trophiesFor(entry.saga)) {
+        if (!had.has(trophy.id)) (entry.earned ??= {})[trophy.id] = now();
+      }
       return { ...entry.saga };
+    },
+
+    // Ce qui s'est passé depuis « since », toutes sessions confondues, fermées comprises.
+    chronicle(since) {
+      const entries = [...pets.values()];
+      const quests = entries.flatMap((entry) => entry.quests ?? []).filter((quest) => quest.endedAt >= since)
+        .sort((a, b) => b.endedAt - a.endedAt);
+      const projects = new Map();
+      for (const quest of quests) projects.set(quest.project ?? '?', (projects.get(quest.project ?? '?') ?? 0) + 1);
+      const won = new Set(entries.flatMap((entry) => Object.entries(entry.earned ?? {}).filter(([, at]) => at >= since).map(([id]) => id)));
+      return {
+        done: quests.filter((quest) => quest.done).length,
+        lost: quests.filter((quest) => !quest.done).length,
+        minutes: Math.round(quests.reduce((sum, quest) => sum + quest.endedAt - quest.startedAt, 0) / 60000),
+        team: quests.reduce((sum, quest) => sum + (quest.team ?? 0), 0),
+        projects: [...projects].map(([name, count]) => ({ name, quests: count })).sort((a, b) => b.quests - a.quests),
+        quests: quests.slice(0, 30),
+        trophies: TROPHIES.filter((trophy) => won.has(trophy.id)).map((trophy) => trophy.name),
+      };
     },
 
     quests: (id) => pets.get(id)?.quests ?? [],

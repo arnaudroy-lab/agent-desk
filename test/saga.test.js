@@ -30,12 +30,12 @@ test('un message ouvre une quête, la fin du tour l’accomplit', () => {
   const registry = createRegistry({ now: () => time });
   hook(registry, 'UserPromptSubmit', { prompt: 'Corrige le panier\nqui perd les articles' });
   hook(registry, 'SubagentStart', { agent_id: 'a' });
-  assert.deepEqual(registry.get('s').quests, [{ title: 'Corrige le panier', startedAt: 1000, endedAt: null, team: 1, done: false }]);
+  assert.deepEqual(registry.get('s').quests, [{ title: 'Corrige le panier', project: 'p', startedAt: 1000, endedAt: null, team: 1, done: false, actions: 0, failures: 0 }]);
   time = 61000;
   // Un second message pendant le tour fait partie de la même quête.
   hook(registry, 'UserPromptSubmit', { prompt: 'et vite' });
   hook(registry, 'Stop');
-  assert.deepEqual(registry.get('s').quests, [{ title: 'Corrige le panier', startedAt: 1000, endedAt: 61000, team: 1, done: true }]);
+  assert.deepEqual(registry.get('s').quests, [{ title: 'Corrige le panier', project: 'p', startedAt: 1000, endedAt: 61000, team: 1, done: true, actions: 0, failures: 0 }]);
   assert.equal(registry.takeDeeds('s').quests, 1);
 });
 
@@ -100,4 +100,14 @@ test('seuls les journaux les plus récents sont gardés', () => {
   for (let i = 0; i < 101; i++) store.keepQuests(`s${i}`, quest(i));
   assert.deepEqual(store.quests('s0'), []);
   assert.equal(store.quests('s100').length, 1);
+});
+
+test('la quête compte ses actions et ses échecs : de quoi mesurer son boss', () => {
+  const registry = createRegistry();
+  hook(registry, 'UserPromptSubmit', { prompt: 'x' });
+  tool(registry, 'Read');
+  tool(registry, 'Bash');
+  hook(registry, 'PostToolUseFailure', { tool_name: 'Bash' });
+  const [quest] = registry.get('s').quests;
+  assert.deepEqual([quest.actions, quest.failures], [2, 1]);
 });
