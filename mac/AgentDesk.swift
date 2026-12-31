@@ -343,7 +343,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     pin.setButtonType(.pushOnPushOff)
     let full = NSButton(title: "Ouvrir en grand", target: self, action: #selector(openFull))
     let quit = NSButton(title: "Quitter", target: NSApp, action: #selector(NSApplication.terminate(_:)))
-    status.textColor = .secondaryLabelColor
+    status.textColor = .labelColor
     status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     let bar = NSStackView(views: [status, NSView(), retry, pin, full, quit])
     bar.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 4, right: 10)
@@ -410,11 +410,11 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     if wantsWindow || wantsCompanions { requestLink() }
   }
 
-  /// Seule la pastille prend la couleur : le texte reste discret, l'état se voit d'un coup d'œil.
+  /// Seule la pastille prend la couleur. Le texte garde la couleur normale : en gris, il disparaît sur le fond translucide du popup.
   private func showStatus(_ dot: String, _ color: NSColor, _ label: String) {
     let font = status.font ?? .systemFont(ofSize: NSFont.systemFontSize)
     let text = NSMutableAttributedString(string: dot + " ", attributes: [.foregroundColor: color, .font: font])
-    text.append(NSAttributedString(string: label, attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: font]))
+    text.append(NSAttributedString(string: label, attributes: [.foregroundColor: NSColor.labelColor, .font: font]))
     status.attributedStringValue = text
   }
 
