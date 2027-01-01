@@ -174,6 +174,7 @@ const levelLabel = (agent) => `Niv. ${agent.pet?.level ?? 1}`;
 const gradeLabel = (agent) => `${(levels[agent.tool] ?? levels.claude).stages[STAGES.indexOf(stageOf(agent))]?.name} ${'★'.repeat(STARS[stageOf(agent)])}`;
 const thousands = (n) => `${(n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k`;
 const activityLabel = (agent) => {
+  if (agent.stuck) return 'Sans nouvelle depuis 10 min';
   const mood = agent.status === 'working' || (agent.status === 'idle' && agent.mood === 'done') ? MOODS[agent.mood] : null;
   return mood ?? STATUSES[agent.status].label;
 };
@@ -214,6 +215,9 @@ function updateTile(tile, agent) {
   const running = agent.background.length;
   tile.meta.textContent = running ? `⏳ arrière-plan${running > 1 ? ` (${running})` : ''}` : `${appOf(agent)} · ${agent.unseen ? 'fini' : levelLabel(agent)}${helpers}`;
   tile.root.dataset.background = String(running > 0);
+  // Le silence prime sur le niveau et sur l'arrière-plan : c'est ce qui demande un coup d'œil.
+  tile.root.dataset.stuck = String(Boolean(agent.stuck));
+  if (agent.stuck) tile.meta.textContent = '⚠ sans nouvelle';
   const party = parties.get(agent.id);
   tile.root.classList.toggle('party', Boolean(party));
   tile.aura.classList.toggle('party', Boolean(party));

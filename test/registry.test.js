@@ -209,3 +209,44 @@ test('une quête retient ce que le héros y a fait, pour son butin', () => {
   for (const tool_name of ['Read', 'Edit', 'Edit', 'Bash']) hook('PreToolUse', { tool_name, tool_input: {} });
   assert.deepEqual(registry.get('butin').quests.at(-1).deeds, { explore: 1, forge: 2, combat: 1 });
 });
+
+test('un agent au travail sans nouvelle depuis 10 minutes est signalé, jusqu’au signe suivant', () => {
+  let time = 0;
+  const registry = createRegistry({ now: () => time });
+  const send = (hook_event_name, more = {}) => registry.applyHook({ session_id: 's1', cwd: '/x/boutique', hook_event_name, ...more });
+  let changes = 0;
+  registry.onChange(() => changes++);
+  const build = { tool_name: 'Bash', tool_input: { command: 'npm run build' } };
+  send('PreToolUse', build);
+  time = 9 * 60000;
+  registry.checkStuck();
+  assert.equal(registry.get('s1').stuck, false);
+  time = 10 * 60000;
+  changes = 0;
+  registry.checkStuck();
+  registry.checkStuck();
+  assert.equal(registry.get('s1').stuck, true);
+  assert.equal(changes, 1);
+  // Même un événement qui ne change ni l'état ni l'activité prouve que l'agent vit.
+  send('PreToolUse', build);
+  assert.equal(registry.get('s1').stuck, false);
+  assert.equal(changes, 2);
+});
+
+test('un agent au repos n’est jamais signalé sans nouvelle', () => {
+  let time = 0;
+  const registry = createRegistry({ now: () => time });
+  registry.applyHook({ session_id: 's1', cwd: '/x/a', hook_event_name: 'Stop' });
+  time = 60 * 60000;
+  registry.checkStuck();
+  assert.equal(registry.get('s1').stuck, false);
+});
+
+test('une session seulement ouverte, sans travail demandé, n’est pas signalée', () => {
+  let time = 0;
+  const registry = createRegistry({ now: () => time });
+  registry.applyHook({ session_id: 's1', cwd: '/x/a', hook_event_name: 'SessionStart', tool: 'codex' });
+  time = 60 * 60000;
+  registry.checkStuck();
+  assert.equal(registry.get('s1').stuck, false);
+});

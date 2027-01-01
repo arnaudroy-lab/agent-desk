@@ -178,7 +178,8 @@ export function buildSnapshot(registry, pending, queued = () => null) {
     let { status } = agent;
     if (requests.length) status = requests[0].kind;
     else if (agent.stopRequested && status === 'working') status = 'stopping';
-    return { ...agent, status, requests, queued: queued(agent.id) };
+    // Une demande en attente ou un agent au repos n'est pas « bloqué » : son silence s'explique.
+    return { ...agent, status, requests, queued: queued(agent.id), stuck: agent.stuck && status === 'working' };
   });
   agents.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return { agents };

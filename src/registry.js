@@ -38,7 +38,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     agent.departed = [];
     return true;
   }
-  const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, deeds, quests, ...agent }) => ({
+  const publicView = ({ listed, endedAt, helpers, departed, background, newTokens, deeds, quests, heardAt, ...agent }) => ({
     ...agent, quests: quests.map((quest) => ({ ...quest })), departed: [...departed], background: [...background.values()], subagents: helpers.size, helpers: [...helpers.values()].map((helper) => ({ ...helper })),
   });
   const list = () => [...agents.values()].map(publicView);
@@ -47,7 +47,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   function ensure(id, cwd = '') {
     let agent = agents.get(id);
     if (!agent) {
-      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), departed: [], background: new Map(), deeds: {}, quests: [] };
+      agent = { id, tool: 'claude', newTokens: 0, name: basename(cwd) || id, cwd, pid: null, status: 'idle', stopRequested: false, unseen: false, finishedAt: null, activity: '', updatedAt: now(), listed: false, endedAt: null, mood: null, helpers: new Map(), departed: [], background: new Map(), deeds: {}, quests: [], stuck: false, heardAt: null };
       agents.set(id, agent);
     }
     return agent;
@@ -136,6 +136,13 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       const known = agents.has(event.session_id);
       const agent = ensure(event.session_id, event.cwd);
       const name = event.hook_event_name;
+      // Tout événement est un signe de vie, même s'il ne change rien à l'affichage.
+      // Sauf l'ouverture de session : elle n'annonce aucun travail, le silence qui suit est normal.
+      agent.heardAt = name === 'SessionStart' ? null : now();
+      if (agent.stuck) {
+        agent.stuck = false;
+        emit();
+      }
       // Codex et Cursor n'ont pas de journal lu par le desk : l'outil et la dernière réponse viennent des hooks.
       if (event.tool) {
         agent.tool = event.tool;
@@ -202,6 +209,17 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       const size = !tokens ? 0 : tokens > 200000 ? 1_000_000 : 200_000;
       Object.assign(agent, { contextTokens: tokens, contextSize: size, context: size ? tokens / size : 0 });
       emit();
+    },
+
+    // Au travail mais muet : commande interminable, ou session morte sans le dire.
+    // Sans aucun hook reçu, le silence ne prouve rien : la session n'est peut-être pas branchée au desk.
+    checkStuck(silentMs = 10 * 60000) {
+      let changed = false;
+      for (const agent of agents.values()) {
+        if (agent.stuck || agent.status !== 'working' || agent.heardAt === null || now() - agent.heardAt < silentMs) continue;
+        agent.stuck = changed = true;
+      }
+      if (changed) emit();
     },
 
     // Les quêtes d'avant le redémarrage reprennent leur place devant celles de cette fois-ci.

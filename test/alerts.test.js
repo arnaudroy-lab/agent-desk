@@ -20,3 +20,10 @@ test('une attente dans l’outil sonne à nouveau si elle revient ; une fin de t
   assert.equal(watch([agent({ status: 'waiting' })]).length, 1);
   assert.deepEqual(watch([agent({ status: 'reply', requests: [{ id: 'r2', kind: 'reply' }] })]), []);
 });
+
+test('un agent sans nouvelle sonne une fois, avec ce qu’il faisait', () => {
+  const watch = createAlertWatch();
+  const silent = [agent({ stuck: true, activity: 'Bash npm run build' })];
+  assert.deepEqual(watch(silent), [{ id: 'a', title: 'boutique ne donne plus de nouvelles', text: 'Rien depuis 10 minutes : Bash npm run build' }]);
+  assert.deepEqual(watch(silent), []);
+});

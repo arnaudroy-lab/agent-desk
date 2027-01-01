@@ -66,6 +66,7 @@ La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temp
 ### Alertes et chronique
 
 - **Alertes :** quand un agent demande une autorisation, pose une question ou t’attend, l’app Mac envoie une notification et joue un petit air 8 bits. Les deux se désactivent dans le menu du clic droit. macOS demande ton accord à la première alerte.
+- **Agent sans nouvelle :** un agent au travail qui ne donne plus signe de vie depuis 10 minutes est marqué « ⚠ sans nouvelle » et déclenche la même alerte. Une commande très longue le déclenche aussi : le desk ne peut pas la distinguer d’un blocage.
 - **Chronique du jour (📜) :** les quêtes, les projets et les trophées depuis minuit. Elle se lit dans les journaux, limités aux 50 dernières quêtes de chaque session.
 ### Fiche de personnage
 

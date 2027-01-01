@@ -45,6 +45,8 @@ main { flex: 1 1 320px; max-width: 760px; min-width: 0; }
 .tile[data-status="question"] { --ring: #4c8dff; }
 .tile[data-status="waiting"], .tile[data-status="reply"] { --ring: #e5c32c; }
 .tile[data-status="stopping"] { --ring: #e5484d; }
+.tile[data-stuck="true"] { --ring: #f2912b; }
+.tile[data-stuck="true"] .meta { color: #f0953c; font-weight: 700; }
 .tile[data-status="permission"] .face { background: color-mix(in srgb, var(--ring) 24%, #171b24); }
 .tile[data-status="question"] .face { background: color-mix(in srgb, var(--ring) 24%, #171b24); }
 .tile[data-status="ended"] { opacity: 0.55; }

@@ -41,6 +41,7 @@ export function startTracker(registry, reader, store, { intervalMs = 3000 } = {}
   let stopped = false;
   async function tick() {
     registry.expire();
+    registry.checkStuck();
     // Un journal illisible ou un disque plein ne doit pas faire tomber le desk.
     await refresh(registry, reader, store).catch((error) => console.error(`Niveaux : ${error.message}`));
     if (!stopped) timer = setTimeout(tick, intervalMs);

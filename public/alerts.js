@@ -1,4 +1,4 @@
-// Ce qui mérite de déranger : une demande à laquelle toi seul peux répondre.
+// Ce qui mérite de déranger : une demande à laquelle toi seul peux répondre, ou un agent devenu muet.
 import { bubbleText } from './grid.js';
 import { visible } from './text.js';
 
@@ -11,13 +11,17 @@ export function createAlertWatch() {
       const request = agent.requests.find((r) => r.kind !== 'reply');
       if (request) current.set(request.id, agent);
       else if (agent.status === 'waiting') current.set(`${agent.id}:waiting`, agent);
+      else if (agent.stuck) current.set(`${agent.id}:stuck`, agent);
     }
     const fresh = [...current].filter(([key]) => !known.has(key));
     known = new Set(current.keys());
-    return fresh.map(([, agent]) => ({
-      id: agent.id,
-      title: visible(`${agent.name} a besoin de toi`),
-      text: visible(bubbleText(agent)).slice(0, 160),
-    }));
+    return fresh.map(([key, agent]) => {
+      const silent = key.endsWith(':stuck');
+      return {
+        id: agent.id,
+        title: visible(silent ? `${agent.name} ne donne plus de nouvelles` : `${agent.name} a besoin de toi`),
+        text: visible(silent ? `Rien depuis 10 minutes : ${agent.activity}` : bubbleText(agent)).slice(0, 160),
+      };
+    });
   };
 }
