@@ -60,6 +60,7 @@ Non essayé : une attente de plusieurs heures.
 - La première case vide de la grille devient **« + Nouvel agent »** (l'en-tête n'a plus de place).
 - Quand toutes les cases sont prises, une grille de plus s'ouvre, avec ce bouton. On passe d'une grille à l'autre en glissant (doigt, souris ou pavé tactile) ou par les flèches sur les côtés ; des points en bas indiquent la grille affichée.
 - Le formulaire demande un dossier parmi ceux que le desk a déjà vus, et un premier message.
+- **Nouveau projet** : un emplacement (un dossier qui abrite déjà un projet connu) et un simple nom. Le desk crée le dossier vide, refuse s'il existe déjà, et ne demande une confirmation que si l'emplacement lui transmet des réglages (`.claude`, `.mcp.json` ou dépôt Git autour).
 - Le desk exécute `claude -p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --session-id <uuid>` dans ce dossier. Les hooks déjà installés s'appliquent.
 - Mode d'autorisation : `manual`, toujours. Aucune option pour le relâcher.
 - `ANTHROPIC_API_KEY` est retirée de l'environnement du processus.

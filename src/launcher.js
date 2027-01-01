@@ -65,10 +65,16 @@ export function createLauncher({ registry, spawn = nodeSpawn, env = process.env,
     agent.asked.set(requestId, { tool, input, timer });
   }
 
+  // Pourquoi un lancement serait refusé : à savoir avant de créer un dossier pour lui.
+  const refusal = (prompt) => {
+    if (!clean(prompt)) return `message vide ou de plus de ${MESSAGE_LIMIT} caractères`;
+    return running().length >= limit ? 'quatre agents au plus' : null;
+  };
+
   function launch(cwd, prompt) {
+    const error = refusal(prompt);
+    if (error) return { ok: false, error };
     const text = clean(prompt);
-    if (!text) return { ok: false, error: `message vide ou de plus de ${MESSAGE_LIMIT} caractères` };
-    if (running().length >= limit) return { ok: false, error: 'quatre agents au plus' };
     const id = newId();
     // Une clé d'API présente dans l'environnement serait facturée à la place de l'abonnement.
     const { ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ...clear } = env;
@@ -130,6 +136,7 @@ export function createLauncher({ registry, spawn = nodeSpawn, env = process.env,
 
   return {
     launch,
+    refusal,
     // En cours seulement : reprise dans un terminal, la session n'est plus à nous.
     owns: (id) => Boolean(agents.get(id)?.running),
     send(id, text) {

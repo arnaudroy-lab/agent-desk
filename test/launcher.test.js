@@ -228,3 +228,11 @@ test('une demande sans hook finit refusée, et une requête inconnue ne bloque p
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(desk.answers().map((a) => [a.response.request_id, a.response.subtype]), [['r9', 'error'], ['r1', 'success']]);
 });
+
+test('on sait avant de créer un dossier si le lancement sera refusé', () => {
+  const { launcher } = setup();
+  assert.equal(launcher.refusal('bonjour'), null);
+  assert.match(launcher.refusal(' '), /message vide/);
+  for (let i = 0; i < 4; i++) launcher.launch('/x', 'a');
+  assert.equal(launcher.refusal('bonjour'), 'quatre agents au plus');
+});

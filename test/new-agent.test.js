@@ -37,7 +37,7 @@ test('une approbation ne vaut que pour le dossier dont le chemin a été montré
   };
   const form = createNewAgent({ box, el, button, post, opening() {}, launched() {} });
   await form.open();
-  const select = find((n) => n.tag === 'select');
+  const select = find((n) => n.tag === 'select' && n.className === 'folder');
   const launch = find((n) => n.textContent === 'Lancer');
   find((n) => n.tag === 'textarea').value = 'bonjour';
   select.value = '1';
@@ -50,4 +50,35 @@ test('une approbation ne vaut que pour le dossier dont le chemin a été montré
   assert.equal(select.disabled, false);
   launch.onclick();
   assert.deepEqual(sent[1], { folderId: 2, prompt: 'bonjour' });
+});
+
+test('« Nouveau projet » envoie un emplacement choisi et un nom, jamais un chemin', async () => {
+  const { el, button, find, box } = page();
+  const sent = [];
+  const folders = [{ id: 1, path: '/x/code/a' }, { id: 2, path: '/x/code/b' }, { id: 3, path: '/x/autres/c' }];
+  const post = async (path, body) => {
+    if (path === '/api/folders') return { ok: true, ready: true, folders };
+    sent.push(body);
+    return { ok: false, error: 'ce dossier existe déjà' };
+  };
+  const form = createNewAgent({ box, el, button, post, opening() {}, launched() {} });
+  await form.open();
+  const folder = find((n) => n.tag === 'select' && n.className === 'folder');
+  assert.equal(folder.children.at(-1).textContent, '+ Nouveau projet');
+  const fields = find((n) => n.className === 'new-project');
+  assert.equal(fields.hidden, true);
+  folder.value = 'new';
+  folder.onchange();
+  assert.equal(fields.hidden, false);
+  const parent = find((n) => n.tag === 'select' && n.className === 'parent');
+  // Un emplacement par dossier parent, désigné par un projet qui s'y trouve.
+  assert.deepEqual(parent.children.map((o) => [o.value, o.textContent]), [['1', '/x/code'], ['3', '/x/autres']]);
+  const launch = find((n) => n.textContent === 'Lancer');
+  find((n) => n.tag === 'textarea').value = 'bonjour';
+  await launch.onclick();
+  assert.equal(sent.length, 0);
+  parent.value = '3';
+  find((n) => n.tag === 'input').value = 'neuf';
+  await launch.onclick();
+  assert.deepEqual(sent, [{ newProject: { parentOf: 3, name: 'neuf' }, prompt: 'bonjour' }]);
 });

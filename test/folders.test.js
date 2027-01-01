@@ -76,3 +76,34 @@ test('au-delà de 50, les plus anciens non approuvés sortent', async (t) => {
   assert.equal(ids.length, 50);
   assert.deepEqual(ids.slice(0, 2), [1, 5]);
 });
+
+test('un nouveau projet se crée à côté d’un projet connu, approuvé et vide', async (t) => {
+  const { root, dir } = await sandbox(t);
+  const store = createFolderStore();
+  await store.see(await dir('code/blog'));
+  const plan = await store.plan(1, '  ma boutique ');
+  assert.deepEqual(plan, { ok: true, path: join(root, 'code', 'ma boutique'), inherits: false });
+  assert.deepEqual(await store.create(plan.path), { ok: true, id: 2, path: plan.path });
+  assert.deepEqual(await store.resolve(2), { ok: true, path: plan.path, approved: true });
+  assert.equal((await stat(plan.path)).isDirectory(), true);
+  assert.deepEqual(await store.plan(1, 'ma boutique'), { ok: false, error: 'ce dossier existe déjà' });
+  assert.deepEqual(await store.create(plan.path), { ok: false, error: 'ce dossier existe déjà' });
+});
+
+test('le nom d’un projet reste un simple nom', async (t) => {
+  const { dir } = await sandbox(t);
+  const store = createFolderStore();
+  await store.see(await dir('code/blog'));
+  for (const name of ['', '  ', '..', '.caché', 'a/b', '../x', 'a:b', 'a\nb', 'x'.repeat(65), undefined]) {
+    assert.deepEqual(await store.plan(1, name), { ok: false, error: 'nom de projet non valide' }, String(name));
+  }
+  assert.equal((await store.plan(9, 'x')).ok, false);
+});
+
+test('un emplacement qui transmet des réglages le dit', async (t) => {
+  const { dir } = await sandbox(t);
+  const store = createFolderStore();
+  await dir('depot/.git');
+  await store.see(await dir('depot/paquets/blog'));
+  assert.equal((await store.plan(1, 'neuf')).inherits, true);
+});

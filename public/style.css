@@ -430,7 +430,7 @@ header .hold select { padding: 5px 2px; }
 #launch { position: fixed; z-index: 6; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto; padding: 16px; background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font: 13px ui-monospace, "SF Mono", Menlo, monospace; animation: slide-in 220ms ease-out; }
 @media (prefers-reduced-motion: reduce) { #launch { animation-duration: 1ms; } }
 #launch label { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8b93a1; }
-#launch select, #launch textarea { width: 100%; min-width: 0; background: #16181d; color: #f4f6fb; border: 1px solid #454954; border-radius: 3px; padding: 8px 10px; font: inherit; text-transform: none; letter-spacing: 0; }
+#launch select, #launch textarea, #launch input { width: 100%; min-width: 0; background: #16181d; color: #f4f6fb; border: 1px solid #454954; border-radius: 3px; padding: 8px 10px; font: inherit; text-transform: none; letter-spacing: 0; }
 #launch textarea { resize: vertical; }
 #launch .warning:not(:empty) { margin-top: 14px; padding: 8px 12px; border: 1px solid #f0953c; border-radius: 3px; }
 #launch .warning .path { font-weight: 700; overflow-wrap: anywhere; }

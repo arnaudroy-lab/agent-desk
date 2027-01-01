@@ -143,6 +143,17 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     '/api/launch': async (body) => {
       if (!launcher || !folders) return { ok: false };
       if (!(await canLaunch())) return { ok: false, error: 'hooks Claude non installés' };
+      const { newProject } = body;
+      if (newProject) {
+        const error = launcher.refusal(body.prompt);
+        if (error) return { ok: false, error };
+        const plan = await folders.plan(newProject.parentOf, newProject.name);
+        if (!plan.ok) return plan;
+        // Vide, le dossier n'a rien à exécuter ; sauf ce qu'il hérite de ceux qui l'entourent.
+        if (plan.inherits && body.approve !== true) return { ok: false, needsApproval: true, path: plan.path };
+        const made = await folders.create(plan.path);
+        return made.ok ? launcher.launch(made.path, body.prompt) : made;
+      }
       const folder = await folders.resolve(body.folderId);
       if (!folder.ok) return folder;
       if (!folder.approved) {

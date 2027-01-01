@@ -291,3 +291,26 @@ test('les routes de lancement exigent le jeton', async (t) => {
   const { port } = await setup(t, launchDouble());
   for (const path of ['/api/folders', '/api/launch', '/api/end']) assert.equal((await call(port, path, { body: {} })).status, 401);
 });
+
+test('un nouveau projet : créé puis lancé, sans chemin venu de la page', async (t) => {
+  const double = launchDouble();
+  let inherits = false;
+  Object.assign(double.folders, {
+    plan: async (parentOf, name) => (double.calls.push(['plan', parentOf, name]), { ok: true, path: '/x/neuf', inherits }),
+    create: async (path) => (double.calls.push(['create', path]), { ok: true, id: 2, path }),
+  });
+  let refusal = 'quatre agents au plus';
+  double.launcher.refusal = () => refusal;
+  const { port } = await setup(t, double);
+  const body = { newProject: { parentOf: 1, name: 'neuf', path: '/etc' }, prompt: 'a', path: '/etc' };
+  assert.deepEqual(await api(port, '/api/launch', body), { ok: false, error: 'quatre agents au plus' });
+  assert.deepEqual(double.calls, []);
+  refusal = null;
+  assert.deepEqual(await api(port, '/api/launch', body), { ok: true, sessionId: 'mine' });
+  assert.deepEqual(double.calls, [['plan', 1, 'neuf'], ['create', '/x/neuf'], ['launch', '/x/neuf', 'a']]);
+  inherits = true;
+  double.calls.length = 0;
+  assert.deepEqual(await api(port, '/api/launch', body), { ok: false, needsApproval: true, path: '/x/neuf' });
+  assert.deepEqual(double.calls, [['plan', 1, 'neuf']]);
+  assert.equal((await api(port, '/api/launch', { ...body, approve: true })).ok, true);
+});

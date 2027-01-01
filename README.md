@@ -160,7 +160,7 @@ Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de s
 
 ## Nouvel agent
 
-La première case vide de la grille, **+ Nouvel agent**, lance Claude depuis le desk : choisis un dossier où le desk a déjà vu travailler un agent, écris un premier message. Les hooks Claude doivent être installés. Quand les 16 cases sont prises, une grille de plus s'ouvre ; on passe de l'une à l'autre en glissant, avec les flèches ‹ › ou avec ← →.
+La première case vide de la grille, **+ Nouvel agent**, lance Claude depuis le desk : choisis un dossier où le desk a déjà vu travailler un agent, ou **+ Nouveau projet** (un emplacement à côté d'un projet connu et un nom : le desk crée un dossier vide), puis écris un premier message. Les hooks Claude doivent être installés. Quand les 16 cases sont prises, une grille de plus s'ouvre ; on passe de l'une à l'autre en glissant, avec les flèches ‹ › ou avec ← →.
 
 - Au premier lancement dans un dossier, le desk affiche son chemin et demande ton accord : les réglages du projet, hooks compris, s'exécutent ensuite sans autre question.
 - Le champ **Message** reste ouvert, que l'agent travaille ou non.
