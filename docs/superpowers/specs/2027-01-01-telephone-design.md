@@ -50,8 +50,9 @@ Choisi à la place de Cloudflare, pour le Mac et le téléphone sur le même Wi-
 |---|---|
 | voir les agents et leurs fiches | — |
 | autoriser, refuser, répondre aux questions | installer ou retirer les hooks |
-| envoyer un message, terminer, arrêter, arrêt forcé | ouvrir un projet, réglages, niveaux, achats |
+| envoyer un message, terminer, arrêter, arrêt forcé | ouvrir un projet, réglages, niveaux |
 | chronique, consommation, carte (lecture) | associer ou retirer un téléphone |
+| acheter une décoration à la boutique | — |
 
 Le téléphone peut aussi lancer un agent et créer un projet (« Nouvel agent »), avec la même approbation du dossier que sur le Mac.
 

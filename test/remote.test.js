@@ -15,7 +15,7 @@ const CONFIG = { enabled: true, host: HOST, team: 'equipe', aud: 'a'.repeat(64),
 const far = { host: HOST, 'cf-ray': 'x', 'cf-access-jwt-assertion': 'jwt-ok', origin: `https://${HOST}` };
 const mac = { 'x-desk-token': TOKEN };
 const ACTIONS = ['decide', 'message', 'folders', 'launch', 'end', 'settings', 'levels', 'hooks', 'stop', 'chronicle', 'world', 'usage', 'week', 'tavern', 'buy', 'open', 'force-stop', 'seen', 'phone', 'phone/code', 'phone/remove'];
-const ALLOWED = new Set(['decide', 'message', 'stop', 'force-stop', 'end', 'folders', 'launch', 'seen', 'chronicle', 'usage', 'week', 'world', 'tavern']);
+const ALLOWED = new Set(['decide', 'message', 'stop', 'force-stop', 'end', 'folders', 'launch', 'seen', 'chronicle', 'usage', 'week', 'world', 'tavern', 'buy']);
 
 async function setup(t, { config = CONFIG, check = async () => {}, life = 3600000, path, extra } = {}) {
   const registry = createRegistry();
