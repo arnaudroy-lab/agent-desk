@@ -27,3 +27,10 @@ test('un agent sans nouvelle sonne une fois, avec ce qu’il faisait', () => {
   assert.deepEqual(watch(silent), [{ id: 'a', title: 'boutique ne donne plus de nouvelles', text: 'Rien depuis 10 minutes : Bash npm run build' }]);
   assert.deepEqual(watch(silent), []);
 });
+
+test('une demande numérotée par le desk ne fait pas planter l’alerte', () => {
+  const alerts = createAlertWatch();
+  // Les vrais identifiants de demande sont des nombres.
+  const [alert] = alerts([{ id: 's1', name: 'blog', status: 'permission', activity: '', requests: [{ id: 7, kind: 'permission', toolName: 'Bash', toolInput: { command: 'ls' } }] }]);
+  assert.equal(alert.title, 'blog a besoin de toi');
+});

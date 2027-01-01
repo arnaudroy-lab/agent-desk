@@ -16,7 +16,8 @@ export function createAlertWatch() {
     const fresh = [...current].filter(([key]) => !known.has(key));
     known = new Set(current.keys());
     return fresh.map(([key, agent]) => {
-      const silent = key.endsWith(':stuck');
+      // Les demandes sont numérotées : la clé n'est pas toujours un texte.
+      const silent = String(key).endsWith(':stuck');
       return {
         id: agent.id,
         title: visible(silent ? `${agent.name} ne donne plus de nouvelles` : `${agent.name} a besoin de toi`),
