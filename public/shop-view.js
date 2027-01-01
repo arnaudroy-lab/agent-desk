@@ -51,7 +51,7 @@ export function createShop({ box, el, button, post }) {
       picture(row, item, 'ware');
       el('span', row, item.name);
       const owned = state.owned.includes(item.id);
-      const buy = button(row, owned ? '✓ Acheté' : `${item.price} 🪙`, '', async () => {
+      const buy = button(row, owned ? '✓ Acheté' : `${item.price} 🪙`, 'buy', async () => {
         const answer = await post('/api/buy', { item: item.id });
         if (answer.coins === undefined) return;
         state = answer;

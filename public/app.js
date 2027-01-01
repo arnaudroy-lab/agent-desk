@@ -3,6 +3,7 @@ import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js
 import { createTeamView, memberRow } from './team.js';
 import { cells, pageCount, gridPages, needsYou, waitingPages } from './grid.js';
 import { swipeStep, createWheelPager, createClickGuard } from './swipe.js';
+import { createPairing, createPhonePane, createStreamGuard, createReloader } from './phone.js';
 import { createNewAgent, newAgentSlot, resumeCommand } from './new-agent.js';
 import { visible } from './text.js';
 import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
@@ -46,12 +47,18 @@ const ARM_DELAY_MS = 500;
 const arm = () => (armedAt = Date.now() + ARM_DELAY_MS);
 
 // Le lien porte un code à usage unique ; on l'ôte de l'adresse puis on l'échange contre le jeton.
-const code = new URLSearchParams(location.hash.slice(1)).get('code');
-if (code) history.replaceState(null, '', location.pathname);
+const hash = new URLSearchParams(location.hash.slice(1));
+const code = hash.get('code');
+// Code d'association lu dans le QR code par le téléphone.
+const pair = hash.get('pair');
+if (code || pair) history.replaceState(null, '', location.pathname);
 addEventListener('hashchange', () => location.reload());
 
 // En mémoire seulement : le stockage du navigateur est écrit sur disque, où un agent pourrait le lire.
 let token = '';
+// Depuis le téléphone : pas de jeton dans la page, un cookie que le script ne peut pas lire.
+let remote = false;
+const reloadRemote = createReloader({ storage: sessionStorage, reload: () => location.reload() });
 
 // Tout texte venant d'un agent passe par textContent : jamais interprété comme du HTML.
 function el(tag, parent, text = '', className = '') {
@@ -68,8 +75,15 @@ async function post(path, body) {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-desk-token': token },
       body: JSON.stringify(body),
+      // Le desk ne redirige jamais : une redirection vient d'Access, dont la session a expiré.
+      redirect: 'manual',
     });
-    if (res.status === 401) banner.hidden = false;
+    if (remote && res.type === 'opaqueredirect') reloadRemote();
+    if (res.status === 401) {
+      banner.hidden = false;
+      // Téléphone retiré : recharger ramène à la saisie du code.
+      if (remote) reloadRemote();
+    }
     return res.ok ? await res.json() : { ok: false };
   } catch {
     banner.hidden = false;
@@ -853,7 +867,8 @@ function openConfig() {
     check();
   })]));
   const hooks = hooksPane();
-  const views = { ...panes, hooks };
+  const phone = createPhonePane({ el, button, post });
+  const views = { ...panes, hooks, phone };
   const error = el('p', null, '', 'error');
   const actions = el('div', el('div', form, '', 'foot'), '', 'bar');
   button(actions, '‹', 'back', closeConfig).setAttribute('aria-label', 'Retour à la grille');
@@ -878,10 +893,10 @@ function openConfig() {
     current = name;
     body.replaceChildren(views[name].pane, error);
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.name === name));
-    save.hidden = reset.hidden = name === 'hooks';
-    if (name === 'hooks') hooks.load();
+    save.hidden = reset.hidden = !panes[name];
+    if (!panes[name]) views[name].load();
   };
-  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks']]) {
+  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks'], ['phone', 'Téléphone']]) {
     const tab = button(tabs, label, '', () => show(name));
     tab.dataset.name = name;
     tab.type = 'button';
@@ -1010,13 +1025,16 @@ addEventListener('keydown', (event) => {
 // Revenir sur l'onglet, c'est regarder la fiche restée ouverte.
 addEventListener('visibilitychange', () => render());
 
-async function connect() {
-  const result = code ? await post('/api/session', { code }) : {};
-  if (!result.token) return void (banner.hidden = false);
-  token = result.token;
-  const events = new EventSource(`/events?token=${encodeURIComponent(token)}`);
-  events.onopen = () => (banner.hidden = true);
-  events.onerror = () => (banner.hidden = false);
+function listen(url, { onOpen, onError } = {}) {
+  const events = new EventSource(url);
+  events.onopen = () => {
+    banner.hidden = true;
+    onOpen?.();
+  };
+  events.onerror = () => {
+    banner.hidden = false;
+    onError?.(events);
+  };
   events.onmessage = (event) => {
     const data = JSON.parse(event.data);
     ({ agents } = data);
@@ -1028,6 +1046,32 @@ async function connect() {
     render();
     team.render(agents);
   };
+  return events;
+}
+
+async function connect() {
+  const result = await post('/api/session', code ? { code } : {});
+  if (result.token) {
+    token = result.token;
+    return void listen(`/events?token=${encodeURIComponent(token)}`);
+  }
+  if (!result.remote) return void (banner.hidden = false);
+  remote = true;
+  document.body.dataset.remote = '';
+  banner.textContent = 'Desk injoignable : vérifie que le Mac est allumé et Agent Desk RPG ouvert.';
+  if (!result.paired) {
+    const pairing = createPairing({ el, button, post, code: pair, done: () => location.replace(location.pathname) });
+    return void document.getElementById('layout').replaceChildren(pairing);
+  }
+  banner.hidden = true;
+  // Le navigateur ne dit pas pourquoi le flux casse : on le demande au desk, sans recharger tant que rien ne répond.
+  const onError = (events) => {
+    post('/api/session', {}).then((state) => state.paired === false && reloadRemote());
+    if (events.readyState === EventSource.CLOSED) guard.lost();
+  };
+  const guard = createStreamGuard({ open: () => listen('/events', { onOpen: () => guard.alive(), onError }), visible: () => document.visibilityState === 'visible' });
+  addEventListener('visibilitychange', () => guard.update());
+  guard.update();
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
