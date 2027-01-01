@@ -158,6 +158,17 @@ node bin/agent-desk.js install cursor
 
 Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de sortie de la session (hors cache) : niveau 2 à 62 500 tokens, puis chaque seuil vaut 1,25 fois le précédent (niveau 10 vers 373 000). Le personnage change de grade : Curieux, Apprenti (niveau 5), Développeur (10), Administrateur (15), DevOps (20), Architecte IT (25), Expert Sécurité (30), Maître Tech (40, environ 300 millions de tokens). Une pastille de couleur distingue les projets. Quand un agent travaille, le personnage tape au clavier (quatre poses par grade : `nom.png`, `nom-a.png`, `nom-b.png`, `nom-c.png`, de même taille). Les images sont dans `public/heroes/`. Les compteurs, niveaux, places et le journal des quêtes sont enregistrés dans `~/.agent-desk/pets.json`.
 
+## Nouvel agent
+
+La première case vide de la grille, **+ Nouvel agent**, lance Claude depuis le desk : choisis un dossier où le desk a déjà vu travailler un agent, écris un premier message. Les hooks Claude doivent être installés. Quand les 16 cases sont prises, une grille de plus s'ouvre ; on passe de l'une à l'autre en glissant, avec les flèches ‹ › ou avec ← →.
+
+- Au premier lancement dans un dossier, le desk affiche son chemin et demande ton accord : les réglages du projet, hooks compris, s'exécutent ensuite sans autre question.
+- Le champ **Message** reste ouvert, que l'agent travaille ou non.
+- Claude tourne sans terminal, en mode d'autorisation `manual`. Les demandes arrivent dans la fiche ; sans page ouverte, ou après 10 minutes, elles sont refusées.
+- **Terminer** ferme la session, **Arrêt forcé** la coupe. Quitter le desk coupe les agents qu'il a lancés.
+- Une fois l'agent fini, **Reprendre dans un terminal** copie la commande `claude --resume`.
+- Quatre agents lancés à la fois au plus. `ANTHROPIC_API_KEY` est retirée de leur environnement.
+
 ## Comportement
 
 - Desk arrêté ou page fermée : Claude demande comme d'habitude.
@@ -166,7 +177,7 @@ Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de s
 - « Aller au projet » ouvre le dossier de l'agent dans Visual Studio Code ou Cursor, sinon le montre dans le Finder.
 - La fiche montre aussi la dernière réponse de l'agent (gardée en mémoire seulement), son contexte et ses tokens ; ← → passe à l'agent suivant.
 - « Répondre dans Claude » rend la main à tout moment.
-- Le bouton « Message » de la fiche ouvre un champ qui envoie un message à un agent au travail. Claude le reçoit après son prochain outil, ou au moment où il allait s'arrêter, comme un retour du desk et non comme un message tapé par toi. Pour un agent au repos le bouton est grisé et le champ fermé : écris-lui dans Claude.
+- Le bouton « Message » de la fiche ouvre un champ qui envoie un message à un agent au travail. Claude le reçoit après son prochain outil, ou au moment où il allait s'arrêter, comme un retour du desk et non comme un message tapé par toi. Pour un agent au repos lancé ailleurs, le bouton est grisé et le champ fermé : écris-lui dans Claude.
 - « Attente » (en haut) retient un agent qui vient de finir, pendant 30 secondes, 1, 2, 5 ou 9 minutes, pour que tu lui répondes depuis le desk. Désactivée par défaut. Pendant ce temps Claude l'affiche encore au travail et un message tapé dans Claude patiente : « Arrêter maintenant » le libère tout de suite.
 - La fiche liste les sous-agents en cours, avec leur type et leur dernière action, et dit lequel demande une autorisation.
 - Une commande lancée en arrière-plan est signalée sur la tuile (« ⏳ arrière-plan ») et détaillée dans la fiche, jusqu'à sa fin.
