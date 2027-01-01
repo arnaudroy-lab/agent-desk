@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createHookHandler, buildSnapshot } from './hooks.js';
@@ -46,6 +47,8 @@ const FILES = {
   '/loot.js': ['loot.js', 'text/javascript'],
   '/shop.js': ['shop.js', 'text/javascript'],
   '/shop-view.js': ['shop-view.js', 'text/javascript'],
+  '/gear.js': ['gear.js', 'text/javascript'],
+  '/equip.webp': ['equip.webp', 'image/webp'],
   '/report.js': ['report.js', 'text/javascript'],
   '/decos.webp': ['decos.webp', 'image/webp'],
   '/loot.webp': ['loot.webp', 'image/webp'],
@@ -91,7 +94,7 @@ async function readBody(req, limit = BODY_LIMIT, cut = false) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, equip, gearOf, ownedGear, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
   const viewers = new Set();
   const distant = new Map(); // flux d'un téléphone → son identifiant
   const cut = (match) => {
@@ -115,7 +118,14 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     return code;
   };
 
-  const snapshot = () => buildSnapshot(registry, pending, handler.queued);
+  // Le même nom de projet que dans les quêtes : c'est lui qui porte l'équipement.
+  const snapshot = () => {
+    const view = buildSnapshot(registry, pending, handler.queued);
+    if (gearOf) view.agents = view.agents.map((agent) => ({ ...agent, gear: gearOf(basename(agent.cwd ?? '') || agent.name) }));
+    // Avec le flux : un achat fait ailleurs paraît dans une fiche déjà ouverte.
+    if (ownedGear) view.owned = ownedGear();
+    return view;
+  };
   const frame = () => `data: ${JSON.stringify({ ...snapshot(), holdSeconds: settings.holdSeconds, levels: settings.levels })}\n\n`;
   let scheduled = false;
   // Regroupe les changements d'un même tour en un seul envoi.
@@ -209,7 +219,18 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     '/api/week': () => (week ? { ok: true, ...week() } : { ok: false }),
     '/api/tavern': () => (tavern ? { ok: true, ...tavern() } : { ok: false }),
     // La boutique revient avec la réponse : l'écran se met à jour sans second appel.
-    '/api/buy': (body) => (buy ? { ok: buy(body.item), ...tavern() } : { ok: false }),
+    '/api/buy': (body) => {
+      if (!buy) return { ok: false };
+      const ok = buy(body.item);
+      if (ok) broadcast();
+      return { ok, ...tavern() };
+    },
+    '/api/equip': (body) => {
+      if (!equip) return { ok: false };
+      const ok = equip(body.project, body.slot, body.item);
+      if (ok) broadcast();
+      return { ok, ...tavern() };
+    },
     // Seul l'identifiant vient de la page : le chemin est celui que le desk connaît.
     '/api/open': (body) => {
       const agent = registry.get(body.sessionId);

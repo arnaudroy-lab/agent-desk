@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newDuel, playTurn, potionsFor, needsAttention, FOES, HERO_HP } from '../public/duel.js';
+import { newDuel, playTurn, potionsFor, needsAttention, FOES, HERO_HP, pickChampion, bonusText } from '../public/duel.js';
 
 const fixed = (value) => () => value;
 const facing = (intent, extra = {}) => ({ ...newDuel(1, fixed(0)), intent, ...extra });
@@ -55,4 +55,31 @@ test('chaque tour dit ce qui s’est passé, pour les effets à l’écran', () 
   assert.deepEqual(playTurn(facing('heavy'), 'parry', fixed(0)).fx, { action: 'parry', dealt: 8, taken: 0, healed: 0, killed: false });
   assert.deepEqual(playTurn(facing('rest', { hp: 20 }), 'potion', fixed(0)).fx, { action: 'potion', dealt: 0, taken: 0, healed: 10, killed: false });
   assert.deepEqual(playTurn(facing('hit', { foeHp: 1 }), 'strike', fixed(0)).fx, { action: 'strike', dealt: 6, taken: 0, healed: 0, killed: true });
+});
+
+const armed = (intent, bonus, extra = {}) => ({ ...newDuel(1, fixed(0), { attack: 0, guard: 0, heal: 0, ...bonus }), intent, ...extra });
+
+test('l’arme frappe plus fort, à la frappe comme à la riposte', () => {
+  assert.equal(playTurn(armed('hit', { attack: 3 }), 'strike', fixed(0)).foeHp, FOES[0].hp - 9);
+  assert.equal(playTurn(armed('heavy', { attack: 2 }), 'parry', fixed(0)).foeHp, FOES[0].hp - 10);
+});
+
+test('le bouclier amortit, mais un coup qui porte fait toujours au moins un dégât', () => {
+  assert.equal(playTurn(armed('hit', { guard: 9 }), 'strike', fixed(0)).hp, HERO_HP - 1);
+  assert.equal(playTurn(armed('rest', { guard: 9 }), 'strike', fixed(0)).hp, HERO_HP);
+});
+
+test('le compagnon soigne chaque tour, sans dépasser le maximum', () => {
+  const after = playTurn(armed('rest', { heal: 2 }, { hp: 10 }), 'strike', fixed(0));
+  assert.deepEqual([after.hp, after.fx.healed], [12, 2]);
+  assert.equal(playTurn(armed('rest', { heal: 3 }), 'strike', fixed(0)).hp, HERO_HP);
+});
+
+test('le champion est le mieux équipé, puis le plus expérimenté', () => {
+  const hero = (id, level, gear) => ({ id, pet: { level }, gear });
+  assert.equal(pickChampion([hero('a', 9), hero('b', 2, { weapon: 'runeblade' })]).id, 'b');
+  assert.equal(pickChampion([hero('a', 2), hero('b', 9)]).id, 'b');
+  assert.equal(pickChampion([]), undefined);
+  assert.equal(bonusText({ attack: 3, guard: 1, heal: 0 }), '+3 dégâts · −1 subi');
+  assert.equal(bonusText({ attack: 0, guard: 0, heal: 0 }), 'Sans équipement');
 });

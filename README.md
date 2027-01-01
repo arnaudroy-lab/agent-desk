@@ -123,13 +123,25 @@ Le bouton 🪙 de la taverne ouvre la boutique. Chaque objet de butin rapporte d
 
 Chaque jour a sa **quête du jour** (par exemple trois quêtes réussies sur un même projet), qui rapporte 10 pièces de plus. Elle se lit dans la boutique et dans la chronique.
 
+### Armurerie
+
+Le second onglet de la boutique vend de quoi équiper les héros. Un objet se porte depuis la fiche d’un agent (section **Équipement**), se voit autour de son héros et compte en duel.
+
+| Emplacement | Objets et prix en pièces | En duel |
+|---|---|---|
+| Arme | épée courte 20, hache de guerre 60, lame runique 150 | +1 à +3 dégâts |
+| Bouclier | bois 15, acier 50, égide dorée 120 | −1 à −3 dégâts subis |
+| Compagnon | chouette 30, loup 90, phénix 250 | +1 à +3 PV par tour |
+
+Le deuxième objet de chaque ligne demande 3 boss vaincus, le troisième 10 (une quête réussie au butin rare ou légendaire). Chaque objet s’achète une fois et n’est porté que par un héros. L’équipement suit le **projet** : les sessions d’un même dossier le partagent.
+
 ### Carte du monde
 
 Le bouton 🗺 montre les projets comme des terres : campement, puis village à 5 quêtes réussies, puis château à 25. Les héros au travail se tiennent sur la leur, et un clic ouvre leur fiche. La carte compte huit terres au plus : au-delà, celles où travaille un héros passent d’abord.
 
 ### Duel pour passer le temps
 
-Le bouton ⚔ lance un duel d’entraînement : le héros le plus expérimenté affronte un golem, un gobelin puis un dragon, au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
+Le bouton ⚔ lance un duel d’entraînement : le héros le mieux équipé (à défaut, le plus expérimenté) affronte un golem, un gobelin puis un dragon, au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
 
 ## Codex et Cursor
 

@@ -4,6 +4,7 @@ import { visible } from './text.js';
 import { helperStage } from './levels.js';
 import { bossFor, drawBoss } from './boss.js';
 import { drawItem, hasNewLoot } from './loot.js';
+import { createGearLayer } from './gear.js';
 
 const WAITS = ['permission', 'question', 'waiting', 'reply'];
 
@@ -147,7 +148,7 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
       const bag = el('canvas', node, '', 'bag');
       bag.width = bag.height = 160;
       drawItem(bag, 'bag');
-      guests.set(id, { node, canvas, name: el('span', node), team: el('i', node, '', 'robots'), robots: [], signature: '', foe, life, monster, bag, fight: null });
+      guests.set(id, { wear: createGearLayer(node), node, canvas, name: el('span', node), team: el('i', node, '', 'robots'), robots: [], signature: '', foe, life, monster, bag, fight: null });
     }
     return guests.get(id);
   };
@@ -225,6 +226,7 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
         const seat = guest(agent.id);
         const { node, name } = seat;
         setTeam(seat, agent);
+        seat.wear(agent.gear);
         seat.bag.hidden = !hasNewLoot(agent);
         const { x, y, room: width } = spots[index];
         // La position se règle sans déplacer le nœud : un clic en cours n'est pas perdu.

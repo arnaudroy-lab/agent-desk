@@ -422,6 +422,23 @@ header .hold select { padding: 5px 2px; }
 .shop button.owned:disabled { border-color: #3fbf6f; color: #6dffa0; }
 .shop .shop-close { width: 44px; padding: 0; font-size: 16px; }
 
+/* L'équipement autour du héros : arme et bouclier à ses côtés, compagnon à ses pieds. */
+.head .aura { position: relative; }
+.head canvas.gear, .room .guest canvas.gear { position: absolute; aspect-ratio: 1; height: auto; pointer-events: none; }
+.head canvas.gear[hidden], .room .guest canvas.gear[hidden] { display: none; }
+.head canvas.gear.weapon, .room .guest canvas.gear.weapon { width: 38%; right: -6%; bottom: 24%; }
+.head canvas.gear.shield, .room .guest canvas.gear.shield { width: 36%; left: -6%; bottom: 20%; }
+.head canvas.gear.companion, .room .guest canvas.gear.companion { width: 42%; right: -16%; bottom: -4%; }
+.equip > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.equip span { width: 88px; color: #8b93a1; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.equip button { width: 46px; height: 46px; margin: 0; padding: 3px; border: 2px solid #2a2d35; border-radius: 6px; background: #12141a; }
+.equip button[aria-pressed="true"] { border-color: #f0953c; box-shadow: 0 0 6px #f0953c80; }
+.equip canvas { display: block; width: 100%; }
+.shop .tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+.shop .tabs button { margin: 0; padding: 0 10px; }
+.shop .tabs button[aria-pressed="false"] { background: transparent; color: #e8e6df; }
+.shop .wares small { display: block; color: #b6bac4; font-size: 11px; }
+
 /* « Aller au projet » : le même dessin que les boutons du bas de la fiche. */
 #panel .goto { margin: 2px 0 0; min-height: 32px; padding: 0 12px; border: 1px solid #454954; border-radius: 3px; background: transparent; font: 700 11px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
 #panel .goto:hover { border-color: var(--accent); color: var(--accent); }
@@ -468,3 +485,5 @@ body[data-remote] :is(#config-open, .hold, button.goto) { display: none !importa
 .phone-pane .qr { width: 240px; max-width: 100%; align-self: center; image-rendering: pixelated; }
 /* Sous 16 px, Safari sur iPhone zoome sur le champ touché. */
 body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
+
+.duel .fighter .worn { display: block; font-size: 11px; color: #f4e6c8; text-shadow: 0 1px 2px #000; }

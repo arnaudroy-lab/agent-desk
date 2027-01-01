@@ -3,6 +3,7 @@
 import { drawSprite } from './sprite.js';
 import { drawBoss } from './boss.js';
 import { bagOf } from './loot.js';
+import { gearBonus } from './gear.js';
 import { visible } from './text.js';
 
 export const HERO_HP = 30;
@@ -20,11 +21,18 @@ const nextIntent = (random) => {
   return roll < 0.6 ? 'hit' : roll < 0.85 ? 'heavy' : 'rest';
 };
 
-export const newDuel = (potions, random = Math.random) => ({
-  hp: HERO_HP, potions, foe: 0, foeHp: FOES[0].hp, intent: nextIntent(random), over: null, log: 'Un golem s’avance.',
+export const newDuel = (potions, random = Math.random, bonus = gearBonus()) => ({
+  bonus, hp: HERO_HP, potions, foe: 0, foeHp: FOES[0].hp, intent: nextIntent(random), over: null, log: 'Un golem s’avance.',
 });
 
 export const potionsFor = (bag) => Math.min(3, 1 + bag.filter((item) => item.rarity !== 'common').length);
+
+// Le mieux équipé d'abord : sinon l'arme achetée pour un autre héros ne servirait jamais.
+const power = (agent) => Object.values(gearBonus(agent.gear)).reduce((sum, value) => sum + value, 0);
+export const pickChampion = (agents) => [...agents].sort((a, b) => power(b) - power(a) || (b.pet?.level ?? 0) - (a.pet?.level ?? 0))[0];
+
+export const bonusText = ({ attack, guard, heal }) => [attack && `+${attack} dégât${attack > 1 ? 's' : ''}`, guard && `−${guard} subi`, heal && `+${heal} PV par tour`]
+  .filter(Boolean).join(' · ') || 'Sans équipement';
 
 export const needsAttention = (agents) => agents.find((agent) => agent.requests.length || agent.status === 'waiting') ?? null;
 
@@ -36,7 +44,7 @@ export function playTurn(state, action, random = Math.random) {
   const fx = (next.fx = { action, dealt: 0, taken: 0, healed: 0, killed: false });
   let damage = state.intent === 'rest' ? 0 : foe.hit * (state.intent === 'heavy' ? 3 : 1);
   if (action === 'strike') {
-    const dealt = 6 + Math.floor(random() * 3);
+    const dealt = 6 + state.bonus.attack + Math.floor(random() * 3);
     next.foeHp -= dealt;
     fx.dealt = dealt;
     next.log = `Tu frappes : ${dealt}.`;
@@ -47,9 +55,10 @@ export function playTurn(state, action, random = Math.random) {
     next.log = 'Tu bois une potion.';
   } else if (state.intent === 'heavy') {
     damage = 0;
-    next.foeHp -= 8;
-    fx.dealt = 8;
-    next.log = 'Parade et riposte : 8.';
+    const dealt = 8 + state.bonus.attack;
+    next.foeHp -= dealt;
+    fx.dealt = dealt;
+    next.log = `Parade et riposte : ${dealt}.`;
   } else {
     damage = Math.ceil(damage / 2);
     next.log = 'Tu te mets en garde.';
@@ -61,10 +70,16 @@ export function playTurn(state, action, random = Math.random) {
     const following = FOES[state.foe + 1];
     return { ...next, foe: state.foe + 1, foeHp: following.hp, hp: Math.min(HERO_HP, next.hp + REST_BETWEEN), intent: nextIntent(random), log: `Vaincu ! Voici le ${following.name.toLowerCase()}.` };
   }
+  // Le bouclier ne rend jamais invincible : un coup qui porte fait au moins 1.
+  if (damage) damage = Math.max(1, damage - state.bonus.guard);
   fx.taken = damage;
   next.hp = Math.max(0, next.hp - damage);
   if (damage) next.log += ` Tu perds ${damage}.`;
   if (!next.hp) return { ...next, over: 'lost', log: 'Ton héros est à terre.' };
+  // Le compagnon soigne après le coup : il ne relève pas un héros à terre.
+  const healed = Math.min(state.bonus.heal, HERO_HP - next.hp);
+  next.hp += healed;
+  fx.healed += healed;
   next.intent = nextIntent(random);
   return next;
 }
@@ -115,6 +130,7 @@ export function createDuel({ box, el, button, spriteOptions, open }) {
     return { name, life, count, canvas };
   };
   const hero = side('fighter');
+  const worn = el('small', hero.canvas.parentNode, '', 'worn');
   const foe = side('monster');
   // Les deux épées croisent le fer entre les combattants.
   const swords = el('div', arena, '', 'swords');
@@ -183,7 +199,8 @@ export function createDuel({ box, el, button, spriteOptions, open }) {
     if (fx.action === 'parry') burst(el, heroSide, 'shield', '🛡', fx.dealt ? 0 : REPLY_MS);
     if (fx.healed) {
       move(hero.canvas, [{ filter: 'none' }, { filter: 'drop-shadow(0 0 14px #5dff8f) brightness(1.5)', offset: 0.5 }, { filter: 'none' }], { duration: 600 });
-      burst(el, heroSide, 'number heal', `+${fx.healed}`, 60);
+      // Le soin du compagnon vient après la riposte du monstre.
+      burst(el, heroSide, 'number heal', `+${fx.healed}`, fx.action === 'potion' ? 60 : REPLY_MS + 400);
     }
     if (fx.taken) {
       const heavy = fx.taken > FOES[state.foe].hit;
@@ -211,10 +228,10 @@ export function createDuel({ box, el, button, spriteOptions, open }) {
   // Le héros le plus expérimenté entre dans l'arène. Un duel quitté en route reprend où il en était.
   function start() {
     if (!state) {
-      champion = [...agents].sort((a, b) => (b.pet?.level ?? 0) - (a.pet?.level ?? 0))[0]?.id;
+      champion = pickChampion(agents)?.id;
       const chosen = agents.find((agent) => agent.id === champion);
       if (!chosen) return;
-      state = newDuel(potionsFor(bagOf(chosen)));
+      state = newDuel(potionsFor(bagOf(chosen)), Math.random, gearBonus(chosen.gear));
       // La partie précédente laisse le héros couché ou le monstre effacé : on repart debout.
       for (const canvas of [hero.canvas, foe.canvas]) canvas.getAnimations().forEach((animation) => animation.cancel());
     }
@@ -234,6 +251,9 @@ export function createDuel({ box, el, button, spriteOptions, open }) {
     hero.life.max = HERO_HP;
     hero.life.value = state.hp;
     hero.count.textContent = `${state.hp} / ${HERO_HP}`;
+    // Relu à chaque affichage : un duel repris suit l'équipement changé entre-temps.
+    state.bonus = gearBonus(chosen?.gear);
+    worn.textContent = bonusText(state.bonus);
     foe.name.textContent = `${enemy.name} · ${state.foe + 1} sur ${FOES.length}`;
     foe.life.max = enemy.hp;
     foe.life.value = state.foeHp;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPetStore } from '../src/pets.js';
@@ -34,4 +34,48 @@ test('pas assez de pièces, pas d’achat', () => {
   const store = createPetStore({ path: temp() });
   assert.equal(store.buy(CATALOG[0].id), false);
   assert.deepEqual(store.tavern().owned, []);
+});
+
+const boss = (i) => quest(i * 1e7, 20);
+
+test('l’armurerie exige les boss vaincus, et un objet n’est porté que par un héros', async () => {
+  const path = temp();
+  const store = createPetStore({ path });
+  store.keepQuests('s1', [boss(0), boss(1)]);
+  assert.equal(store.buy('axe'), false, 'trois boss exigés');
+  assert.equal(store.equip('site', 'weapon', 'shortsword'), false, 'pas possédée');
+  assert.equal(store.buy('shortsword'), true);
+  assert.equal(store.equip('site', 'shield', 'shortsword'), false, 'mauvais emplacement');
+  for (const project of ['', '__proto__', undefined]) assert.equal(store.equip(project, 'weapon', 'shortsword'), false);
+  assert.equal(store.equip('site', 'weapon', 'shortsword'), true);
+  assert.equal(store.equip('api', 'weapon', 'shortsword'), true);
+  assert.deepEqual([store.gearOf('site'), store.gearOf('api')], [{}, { weapon: 'shortsword' }]);
+  store.keepQuests('s1', Array.from({ length: 8 }, (_, i) => boss(i)));
+  assert.equal(store.tavern().bosses, 8);
+  assert.equal(store.buy('axe'), true);
+  await store.save();
+  const again = createPetStore({ path });
+  assert.deepEqual([again.tavern().bosses, again.gearOf('api'), again.tavern().gear], [8, { weapon: 'shortsword' }, { api: { weapon: 'shortsword' } }]);
+  assert.equal(again.equip('api', 'weapon', null), true);
+  assert.deepEqual(again.gearOf('api'), {});
+});
+
+test('un fichier d’avant l’armurerie compte ses boss, même après l’effacement des vieux journaux', async () => {
+  const path = temp();
+  writeFileSync(path, JSON.stringify({ vieux: { tokens: 0, slot: null, quests: [boss(0), boss(1)] }, '@tavern': { owned: [], spent: 0, bonus: 0, claimed: [] } }));
+  const store = createPetStore({ path });
+  assert.equal(store.tavern().bosses, 2);
+  for (let i = 0; i < 101; i++) store.keepQuests(`s${i}`, [quest(1e9 + i * 1e6)]);
+  assert.equal(store.tavern().bosses, 2);
+});
+
+test('une session dont le journal a été effacé ne recompte pas ses quêtes', () => {
+  const store = createPetStore({ path: temp() });
+  store.keepQuests('ancienne', [boss(0)]);
+  for (let i = 0; i < 101; i++) store.keepQuests(`s${i}`, [quest(1e9 + i * 1e6)]);
+  const before = store.tavern();
+  for (let pass = 0; pass < 3; pass++) store.keepQuests('ancienne', [boss(0)]);
+  assert.deepEqual([store.tavern().bosses, store.tavern().coins], [before.bosses, before.coins]);
+  store.keepQuests('ancienne', [boss(0), boss(1)]);
+  assert.equal(store.tavern().bosses, before.bosses + 1);
 });

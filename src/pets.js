@@ -5,6 +5,7 @@ import { progressFor } from '../public/levels.js';
 import { kindFor } from '../public/boss.js';
 import { TROPHIES, trophiesFor } from '../public/saga.js';
 import { CATALOG, DAILY_REWARD, coinsOf, dailyQuest } from '../public/shop.js';
+import { SLOTS, bossesOf, gearById } from '../public/gear.js';
 
 // Le barème par défaut est celui d'agents-deck ; il se règle depuis le desk (voir public/levels.js).
 export { progressFor };
@@ -58,7 +59,7 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   // « @tavern » n'est pas une session : il est gardé à part pour ne pas entrer dans les totaux.
   const { '@tavern': saved, ...sessions } = load(path);
   const pets = new Map(Object.entries(sessions));
-  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], ...saved };
+  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, ...saved };
   let dirty = false;
 
   const pet = (id) => {
@@ -103,6 +104,11 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
     }
     return quest;
   };
+
+  // Les boss vaincus ouvrent l'armurerie ; comptés à part, comme les pièces, quand un journal s'efface.
+  const bosses = () => [...pets.values()].reduce((sum, entry) => sum + (entry.bosses ?? bossesOf(entry.quests ?? [])), 0);
+  // Rangé par projet : une session se ferme, son héros garderait sinon ses armes avec elle.
+  const gearOf = (project) => (Object.hasOwn(tavern.gear, project) ? { ...tavern.gear[project] } : {});
 
   return {
     update(id, tokens, tool = 'claude', project) {
@@ -211,14 +217,35 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
     tavern() {
       const quest = today();
       const earned = [...pets.values()].reduce((sum, entry) => sum + (entry.coins ?? coinsOf(entry.quests ?? [])), 0);
-      return { coins: earned + tavern.bonus - tavern.spent, owned: [...tavern.owned], quest };
+      return { coins: earned + tavern.bonus - tavern.spent, owned: [...tavern.owned], bosses: bosses(), gear: structuredClone(tavern.gear), quest };
     },
 
     buy(item) {
-      const found = CATALOG.find((entry) => entry.id === item);
-      if (!found || tavern.owned.includes(item) || this.tavern().coins < found.price) return false;
+      const found = CATALOG.find((entry) => entry.id === item) ?? gearById(item);
+      if (!found || tavern.owned.includes(item) || this.tavern().coins < found.price || bosses() < (found.bosses ?? 0)) return false;
       tavern.owned.push(item);
       tavern.spent += found.price;
+      dirty = true;
+      return true;
+    },
+
+    gearOf,
+    owned: () => [...tavern.owned],
+
+    // « item » à null retire ce que l'emplacement portait.
+    equip(project, slot, item) {
+      if (typeof project !== 'string' || !project || project === '__proto__' || !SLOTS.includes(slot)) return false;
+      if (item !== null && (gearById(item)?.slot !== slot || !tavern.owned.includes(item))) return false;
+      // Un seul exemplaire : il quitte le héros qui le portait.
+      for (const [name, worn] of Object.entries(tavern.gear)) {
+        if (item !== null && worn[slot] === item) delete worn[slot];
+        if (!Object.keys(worn).length) delete tavern.gear[name];
+      }
+      const worn = gearOf(project);
+      if (item === null) delete worn[slot];
+      else worn[slot] = item;
+      if (Object.keys(worn).length) tavern.gear[project] = worn;
+      else delete tavern.gear[project];
       dirty = true;
       return true;
     },
@@ -232,9 +259,12 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       const known = new Set((entry.quests ?? []).map((quest) => quest.startedAt));
       entry.lands ??= tally(entry.quests ?? []);
       entry.coins ??= coinsOf(entry.quests ?? []);
-      const added = quests.filter((quest) => !known.has(quest.startedAt));
+      entry.bosses ??= bossesOf(entry.quests ?? []);
+      // « countedUntil » survit au journal effacé : sans lui, une session encore ouverte recompterait tout.
+      const added = quests.filter((quest) => !known.has(quest.startedAt) && !(quest.startedAt <= entry.countedUntil));
       tally(added, entry.lands);
       entry.coins += coinsOf(added);
+      entry.bosses += bossesOf(added);
       entry.quests = quests;
       dirty = true;
       // Les vieux journaux s'effacent : le fichier ne doit pas garder les messages indéfiniment.
@@ -243,6 +273,8 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       for (const old of held.slice(JOURNALS_MAX)) {
         old.lands ??= tally(old.quests);
         old.coins ??= coinsOf(old.quests);
+        old.bosses ??= bossesOf(old.quests);
+        old.countedUntil = Math.max(...old.quests.map((quest) => quest.startedAt));
         delete old.quests;
       }
     },

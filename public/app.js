@@ -15,6 +15,7 @@ import { createDuel } from './duel.js';
 import { createWorld } from './world.js';
 import { bossFor, drawBoss } from './boss.js';
 import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
+import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear } from './gear.js';
 import { createChronicle } from './chronicle.js';
 
 const tilesBox = document.getElementById('tiles');
@@ -27,6 +28,7 @@ const viewButtons = { all: document.getElementById('view-all'), need: document.g
 const tiles = new Map(); // id de session → éléments de la tuile
 const requestNodes = new Map(); // id de demande → formulaire, gardé pour ne pas perdre la saisie
 let agents = [];
+let owned = []; // les objets achetés, tels que le desk les annonce
 let view = 'all';
 // La taverne remplace la grille sans toucher au filtre ni à la page.
 let inTavern = false;
@@ -376,6 +378,7 @@ function buildCard(id) {
   canvas.width = canvas.height = 256;
   const banner = el('span', aura, '', 'aura-banner');
   banner.hidden = true;
+  const wear = createGearLayer(aura);
   const badge = el('span', head, '', 'badge');
   const rank = el('div', head, '', 'rank');
   const level = el('p', rank, '', 'level');
@@ -423,6 +426,8 @@ function buildCard(id) {
     return { skill, bar, count: el('span', value) };
   });
   const trophies = el('ul', hero.box, '', 'trophies');
+  const equip = section('Équipement');
+  const equipList = el('div', equip.box, '', 'equip');
   const loot = el('details', body, '', 'loot');
   const lootTitle = el('summary', loot);
   const slots = el('div', loot, '', 'slots');
@@ -495,7 +500,7 @@ function buildCard(id) {
   });
   return {
     id, root, aura, banner, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, end, failure, resume, command, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, end, failure, resume, command, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null, wear, equipList, equipSignature: null,
   };
 }
 
@@ -595,6 +600,34 @@ function renderBag(card, agent) {
   card.slots.replaceChildren(...filled, ...empty);
 }
 
+// Les objets achetés, par emplacement ; toucher celui qui est porté le retire.
+function renderEquip(card, agent) {
+  card.wear(agent.gear);
+  const signature = `${owned.join()}|${JSON.stringify(agent.gear ?? {})}`;
+  // Reconstruit seulement quand le contenu change : un clic en cours n'est pas perdu.
+  if (signature === card.equipSignature) return;
+  card.equipSignature = signature;
+  const project = agent.cwd.split('/').filter(Boolean).pop() ?? agent.name;
+  const rows = SLOTS.map((slot) => {
+    const items = GEAR.filter((item) => item.slot === slot && owned.includes(item.id));
+    if (!items.length) return null;
+    const row = el('div', null);
+    el('span', row, SLOT_NAMES[slot]);
+    for (const item of items) {
+      const worn = agent.gear?.[slot] === item.id;
+      const choice = button(row, '', '', () => post('/api/equip', { project, slot, item: worn ? null : item.id }));
+      choice.title = item.name;
+      choice.setAttribute('aria-label', item.name);
+      choice.setAttribute('aria-pressed', String(worn));
+      const canvas = el('canvas', choice);
+      canvas.width = canvas.height = 160;
+      drawGear(canvas, item.id);
+    }
+    return row;
+  }).filter(Boolean);
+  card.equipList.replaceChildren(...(rows.length ? rows : [el('p', null, 'Achète des objets à l’armurerie, dans la boutique de la taverne.', 'muted')]));
+}
+
 function renderBoss(card, agent) {
   const boss = bossFor(agent, Date.now());
   card.fight.box.hidden = !boss;
@@ -653,6 +686,7 @@ function renderPanel() {
   renderBoss(card, agent);
   renderSaga(card, agent);
   renderBag(card, agent);
+  renderEquip(card, agent);
 
   card.background.box.hidden = !agent.background.length;
   card.backgroundList.replaceChildren(...agent.background.map((task) => {
@@ -1038,6 +1072,7 @@ function listen(url, { onOpen, onError } = {}) {
   events.onmessage = (event) => {
     const data = JSON.parse(event.data);
     ({ agents } = data);
+    owned = data.owned ?? [];
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
     parties = watchLevels(agents);
