@@ -2,6 +2,8 @@
 import { drawSprite, STATUSES } from './sprite.js';
 import { visible } from './text.js';
 import { helperStage } from './levels.js';
+import { bossFor, drawBoss } from './boss.js';
+import { drawItem, hasNewLoot } from './loot.js';
 
 const WAITS = ['permission', 'question', 'waiting', 'reply'];
 
@@ -137,7 +139,15 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
       const node = button(room, '', 'guest', () => open(id));
       const canvas = el('canvas', node);
       canvas.width = canvas.height = 256;
-      guests.set(id, { node, canvas, name: el('span', node), team: el('i', node, '', 'robots'), robots: [], signature: '' });
+      const foe = el('i', node, '', 'foe');
+      foe.hidden = true;
+      const life = el('b', foe);
+      const monster = el('canvas', foe);
+      monster.width = monster.height = 192;
+      const bag = el('canvas', node, '', 'bag');
+      bag.width = bag.height = 160;
+      drawItem(bag, 'bag');
+      guests.set(id, { node, canvas, name: el('span', node), team: el('i', node, '', 'robots'), robots: [], signature: '', foe, life, monster, bag, fight: null });
     }
     return guests.get(id);
   };
@@ -155,6 +165,33 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
     });
     if (others) el('b', place.team, `+${others}`);
   }
+  // Restaure une animation même si la précédente n'est pas finie.
+  const replay = (node, className) => {
+    node.classList.remove('hit', 'fallen');
+    void node.offsetWidth;
+    node.classList.add(className);
+  };
+  // Le boss tremble à chaque coup porté, et s'écroule quand la quête est gagnée.
+  function setFoe(seat, agent, frame) {
+    const boss = bossFor(agent, Date.now());
+    const quest = agent.quests?.at(-1);
+    if (boss) {
+      const hit = seat.fight && quest.actions > seat.fight.actions;
+      seat.fight = { kind: boss.kind, actions: quest.actions };
+      seat.foe.hidden = false;
+      seat.foe.title = `${boss.name}, ${boss.hp} %`;
+      seat.life.style.setProperty('--hp', `${boss.hp}%`);
+      drawBoss(seat.monster, boss.kind, frame);
+      if (hit) replay(seat.foe, 'hit');
+      else seat.foe.classList.remove('fallen');
+    } else if (seat.fight) {
+      seat.fight = null;
+      if (quest?.done) {
+        seat.life.style.setProperty('--hp', '0%');
+        replay(seat.foe, 'fallen');
+      } else seat.foe.hidden = true;
+    }
+  }
   const draw = (frame) => {
     // Tant que la planche n'est pas là, rien à peindre : le prochain battement s'en chargera.
     if (sheet.complete && sheet.naturalWidth) {
@@ -165,7 +202,9 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
     }
     for (const agent of shown) {
       // Au repos, la coche « a terminé » laisse la place aux « z » : on voit qu'il se repose.
-      const { canvas, robots } = guests.get(agent.id);
+      const seat = guests.get(agent.id);
+      const { canvas, robots } = seat;
+      setFoe(seat, agent, frame);
       drawSprite(canvas, agent.status, frame, { ...spriteOptions(agent), ...(agent.status === 'idle' && { mood: null }) });
       for (const robot of robots) drawSprite(robot.canvas, 'working', frame, { tool: 'subagent', stage: robot.stage, mood: null });
     }
@@ -186,6 +225,7 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
         const seat = guest(agent.id);
         const { node, name } = seat;
         setTeam(seat, agent);
+        seat.bag.hidden = !hasNewLoot(agent);
         const { x, y, room: width } = spots[index];
         // La position se règle sans déplacer le nœud : un clic en cours n'est pas perdu.
         node.style.left = `${x}%`;

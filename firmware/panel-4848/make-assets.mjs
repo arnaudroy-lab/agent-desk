@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { STAGES, SIGNS, TOOL_LABELS, imagePath, framePaths, posePath } from '../../public/sprite.js';
+import { BOSSES, BOSS_CELL } from '../../public/boss.js';
 
 const magick = process.env.MAGICK ?? 'magick';
 const root = fileURLToPath(new URL('../../public', import.meta.url));
@@ -35,6 +36,19 @@ const images = TOOLS.flatMap((tool) => STAGES.flatMap((stage) => {
 const robots = STAGES.map((stage) => image(`robot_${stage}`, posePath(`subagent/${stage}`, ''), SIZES.s));
 // Plus petits encore dans la taverne, à côté de leur héros.
 const minis = STAGES.map((stage) => image(`mini_${stage}`, posePath(`subagent/${stage}`, ''), 36));
+
+// Les boss : la même planche que sur le desk, une case par monstre.
+const BOSS_SIZE = 44;
+const bosses = Object.entries(BOSSES).map(([kind, { cell }]) => {
+  const rgba = execFileSync(magick, [`${root}/monsters.webp`, '-crop', `${BOSS_CELL}x${BOSS_CELL}+${cell * BOSS_CELL}+0`, '+repage', '-resize', `${BOSS_SIZE}x${BOSS_SIZE}`, '-depth', '8', 'RGBA:-'], { maxBuffer: 1 << 24 });
+  const bytes = [];
+  for (let i = 0; i < rgba.length; i += 4) {
+    const color = ((rgba[i] >> 3) << 11) | ((rgba[i + 1] >> 2) << 5) | (rgba[i + 2] >> 3);
+    bytes.push(color & 0xff, color >> 8, rgba[i + 3]);
+  }
+  return `static const uint8_t boss_${kind}_map[] = {${bytes.join(',')}};
+static const lv_img_dsc_t boss_${kind} = { { LV_IMG_CF_TRUE_COLOR_ALPHA, 0, 0, ${BOSS_SIZE}, ${BOSS_SIZE} }, ${bytes.length}, boss_${kind}_map };`;
+});
 
 // La taverne : le décor du desk réduit à l'écran. Seuls les morceaux qui bougent ont quatre versions,
 // ce qui tient en quelques centaines de kilo-octets au lieu de deux mégaoctets.
@@ -85,6 +99,7 @@ writeFileSync(process.argv[2], `#pragma once
 ${images.join('\n')}
 ${robots.join('\n')}
 ${minis.join('\n')}
+${bosses.join('\n')}
 ${tavern.join('\n')}
 
 #define TAVERN_PATCHES ${patches.length}
@@ -116,6 +131,9 @@ static inline const lv_img_dsc_t *heroImage(const char *tool, const char *stage,
 }
 
 static inline const lv_img_dsc_t *robotImage(const char *stage) { return ROBOTS[stageIndex(stage)]; }
+static inline const lv_img_dsc_t *bossImage(const char *kind) {
+  return !strcmp(kind, "dragon") ? &boss_dragon : !strcmp(kind, "goblin") ? &boss_goblin : &boss_golem;
+}
 static inline const lv_img_dsc_t *miniRobotImage(const char *stage) { return MINI_ROBOTS[stageIndex(stage)]; }
 
 struct SignBitmap { const char *name; int count; const char *rows[10]; };

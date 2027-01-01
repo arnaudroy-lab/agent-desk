@@ -5,6 +5,7 @@ import { badgeColor, STATUSES, MOODS, STAGE_LABELS, STARS, TOOL_LABELS } from '.
 import { cells, needsYou, pageCount } from '../public/grid.js';
 import { helperStage } from '../public/levels.js';
 import { place, robotsOf } from '../public/tavern.js';
+import { bossFor } from '../public/boss.js';
 
 const AGENT_LIMIT = 48; // trois pages
 const READ_MS = 1000;
@@ -141,6 +142,7 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     const tiles = seated.map((agent, index) => {
       const spot = [spots[index].x, spots[index].y, spots[index].room].map((value) => Math.round(value * 4.8)).join(',');
       const robots = robotsOf(agent);
+      const boss = bossFor({ ...agent, quests: agent.quests ?? [] }, now());
       const level = `Niv. ${agent.pet?.level ?? 1}`;
       const running = agent.background.length;
       // L'outil précède le niveau sur chaque tuile, Claude compris : on reconnaît l'agent au même endroit.
@@ -150,7 +152,7 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
       const flags = `${waits(agent) ? 'w' : ''}${needsYou(agent) ? 'n' : ''}`;
       return ['A', keyOf(agent), agent.status, agent.pet?.level ?? 1, agent.pet?.stage ?? 'curious', agent.mood ?? '-',
         badgeColor(agent.cwd).slice(1), percent(agent.context), slots.get(agent.id) ?? 0, flags || '-', line(agent.name, 24), meta, agent.tool ?? 'claude',
-        spot, robots.stages.join(',') || '-', robots.more];
+        spot, robots.stages.join(',') || '-', robots.more, boss ? `${boss.kind},${boss.hp}` : '-'];
     });
     const open = opened();
     const all = [['AD2', holdSeconds(), ...counts], ...tiles, ...(open ? detailLines(open) : []), ['FIN']];

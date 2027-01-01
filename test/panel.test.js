@@ -187,3 +187,9 @@ test('chaque tuile dit sa place à la taverne, en pixels de la carte, et ses rob
   assert.equal(busy[15], '0');
   assert.ok(Number(idle[13].split(',')[0]) > 240 && idle[14] === '-');
 });
+
+test('une tuile dit quel boss affronte le héros et sa vie', () => {
+  const fight = { title: 't', startedAt: 0, endedAt: null, actions: 0, failures: 1 };
+  const { lines } = desk(agent({ quests: [fight] }), agent({ id: 'zz' }));
+  assert.deepEqual(of(lines(), 'A').map((line) => line[16]), ['goblin,100', '-']);
+});

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/banniere-carree.webp" width="640" alt="Agent Desk : suivre ses agents devient un jeu. Les grades du héros, la fiche d’une demande d’autorisation sur un ordinateur portable, les personnages de Claude, Codex et Cursor et les robots des sous-agents">
+  <img src="docs/images/banniere-carree.webp" width="640" alt="Agent Desk RPG : suivre ses agents devient un jeu. Les grades du héros, la fiche d’une demande d’autorisation sur un ordinateur portable, les personnages de Claude, Codex et Cursor et les robots des sous-agents">
 </p>
 
-# Agent Desk
+# Agent Desk RPG
 
 Poste de contrôle local pour les agents Claude Code, Codex et Cursor : une tuile par agent, avec réponses aux questions, autorisations et arrêt. Node.js 22 ou plus, sans dépendance.
 
@@ -36,7 +36,7 @@ Une icône dans la barre des menus, une app en fenêtre et des compagnons sur le
 
 ```bash
 sh mac/build.sh
-open "mac/build/Agent Desk.app"
+open "mac/build/Agent Desk RPG.app"
 ```
 
 Reconstruis l'app si le projet ou Node change de place.
@@ -67,7 +67,10 @@ La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temp
 
 - **Alertes :** quand un agent demande une autorisation, pose une question ou t’attend, l’app Mac envoie une notification et joue un petit air 8 bits. Les deux se désactivent dans le menu du clic droit. macOS demande ton accord à la première alerte.
 - **Chronique du jour (📜) :** les quêtes, les projets et les trophées depuis minuit. Elle se lit dans les journaux, limités aux 50 dernières quêtes de chaque session.
-- **Taverne (🍺) :** remplace la grille par une salle en pixel art, en grand comme en popup. Au comptoir, ceux qui ont besoin de toi ; aux tables, ceux qui travaillent ; au coin du feu, ceux qui se reposent. Un clic ouvre la fiche. Une bulle permet d’autoriser une commande courte ou de refuser sans quitter la salle, et les sous-agents se tiennent à côté de leur héros. L’écran 4 pouces a la même salle (bouton « Taverne ») ; on y répond depuis la fiche, en touchant le héros.
+- **Taverne (🍺) :** remplace la grille par une salle en pixel art, en grand comme en popup. Au comptoir, ceux qui ont besoin de toi ; aux tables, ceux qui travaillent ; au coin du feu, ceux qui se reposent. Un clic ouvre la fiche. Une bulle permet d’autoriser une commande courte ou de refuser sans quitter la salle, et les sous-agents se tiennent à côté de leur héros. L’écran 4 pouces a la même salle (bouton « Taverne ») ; on y répond depuis la fiche, en touchant le héros. Quand une quête résiste, son boss fait face au héros, dans la salle de l’app comme sur le 4 pouces.
+- **Sacs de butin :** chaque quête réussie dépose un objet dans le sac du héros (parchemin, marteau, épée ou étendard selon ce qu’il a fait ; plus rare s’il a fallu vaincre un boss). Le sac s’ouvre depuis la fiche, et un petit sac près du héros signale un butin pas encore regardé.
+- **Duel d’entraînement (⚔ dans la taverne) :** pour patienter, le héros le plus expérimenté affronte trois monstres au tour par tour : frapper, parer le grand coup annoncé ou boire une potion (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
+- **Carte du monde (🗺 dans la taverne) :** chaque projet est une terre, campement puis village (5 quêtes réussies) puis château (25). Les héros au travail s’y tiennent, un clic ouvre leur fiche.
 - **Boss :** une quête qui dure plus de 3 minutes ou dont un outil échoue affiche un monstre : golem, gobelin, puis dragon après 15 minutes. Sa vie baisse à chaque action réussie, mais c’est un jeu : elle ne dit pas quand le tour finira.
 
 ### Fiche de personnage

@@ -89,7 +89,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
   };
 
   // Un message ouvre une quête, la fin du tour la referme. Rend vrai si la liste a changé.
-  function trackQuest(agent, event) {
+  function trackQuest(agent, event, deed) {
     const name = event.hook_event_name;
     const quest = openQuest(agent);
     if (name === 'UserPromptSubmit' && !isTaskNotice(event) && !quest) {
@@ -98,6 +98,8 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
     }
     if (!quest) return false;
     if (name === 'PreToolUse') quest.actions++;
+    // Le décompte naît à la première action : une quête d'un journal plus ancien n'en a pas.
+    if (deed) (quest.deeds ??= {})[deed] = (quest.deeds[deed] ?? 0) + 1;
     if (name === 'PostToolUseFailure') quest.failures++;
     if (name !== 'Stop' && name !== 'Interrupt' && name !== 'StopFailure') return false;
     Object.assign(quest, { endedAt: now(), done: name === 'Stop' });
@@ -167,7 +169,7 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       const helped = trackHelper(agent, event);
       const deed = name === 'PreToolUse' && DEED_OF_MOOD[MOODS[event.tool_name] ?? 'run'];
       if (deed) earn(agent, deed);
-      const quested = trackQuest(agent, event);
+      const quested = trackQuest(agent, event, deed);
       const backgrounded = trackBackground(agent, event);
       if (name === 'UserPromptSubmit' && !isTaskNotice(event) && dropDeparted(agent)) emit();
       const changes = {};

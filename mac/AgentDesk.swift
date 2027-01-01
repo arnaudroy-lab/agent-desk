@@ -1,4 +1,4 @@
-// Coque Mac d'Agent Desk : une icône dans la barre des menus et la page dans un popup.
+// Coque Mac d'Agent Desk RPG : une icône dans la barre des menus et la page dans un popup.
 // L'app lance elle-même le desk et lit son lien à usage unique sur sa sortie :
 // aucun code ni jeton n'est écrit sur disque.
 import Cocoa
@@ -535,7 +535,7 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
   private func showWindow(_ url: URL) {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: gridWidth, height: 780),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    window.title = "Agent Desk"
+    window.title = "Agent Desk RPG"
     window.isReleasedWhenClosed = false
     window.delegate = self
     window.contentView = makeWebView()
@@ -674,7 +674,7 @@ final class App: NSObject, NSApplicationDelegate {
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.button?.image = deskIcon()
     item.button?.imagePosition = .imageLeading
-    item.button?.toolTip = "Agent Desk"
+    item.button?.toolTip = "Agent Desk RPG"
     item.button?.target = self
     item.button?.action = #selector(clicked)
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -721,7 +721,7 @@ final class App: NSObject, NSApplicationDelegate {
     // Relu à chaque ouverture : le réglage peut aussi changer dans Réglages Système.
     login.state = panel.loginEnabled ? .on : .off
     menu.addItem(.separator())
-    menu.addItem(withTitle: "Quitter Agent Desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    menu.addItem(withTitle: "Quitter Agent Desk RPG", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     // Attaché le temps d'un clic seulement : un menu permanent prendrait aussi le clic gauche.
     item.menu = menu
     item.button?.performClick(nil)
@@ -805,7 +805,7 @@ private func mainMenu() -> NSMenu {
     holder.submenu = menu
     main.addItem(holder)
   }
-  add("Agent Desk", [("Quitter Agent Desk", #selector(NSApplication.terminate(_:)), "q")])
+  add("Agent Desk RPG", [("Quitter Agent Desk RPG", #selector(NSApplication.terminate(_:)), "q")])
   add("Édition", [
     ("Couper", #selector(NSText.cut(_:)), "x"), ("Copier", #selector(NSText.copy(_:)), "c"),
     ("Coller", #selector(NSText.paste(_:)), "v"), ("Tout sélectionner", #selector(NSText.selectAll(_:)), "a"),

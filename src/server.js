@@ -25,6 +25,16 @@ const FILES = {
   '/tavern.webp': ['tavern.webp', 'image/webp'],
   '/chronicle.js': ['chronicle.js', 'text/javascript'],
   '/boss.js': ['boss.js', 'text/javascript'],
+  '/duel.js': ['duel.js', 'text/javascript'],
+  '/world.js': ['world.js', 'text/javascript'],
+  '/map.webp': ['map.webp', 'image/webp'],
+  '/arena.webp': ['arena.webp', 'image/webp'],
+  '/lands.webp': ['lands.webp', 'image/webp'],
+  '/monsters.webp': ['monsters.webp', 'image/webp'],
+  '/sword-hero.webp': ['sword-hero.webp', 'image/webp'],
+  '/sword-foe.webp': ['sword-foe.webp', 'image/webp'],
+  '/loot.js': ['loot.js', 'text/javascript'],
+  '/loot.webp': ['loot.webp', 'image/webp'],
   '/celebrate.js': ['celebrate.js', 'text/javascript'],
   '/companions.html': ['companions.html', 'text/html'],
   '/companions.js': ['companions.js', 'text/javascript'],
@@ -65,7 +75,7 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, now = Date.now }) {
   const viewers = new Set();
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
@@ -137,6 +147,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       return { ok: true };
     },
     '/api/chronicle': (body) => (chronicle ? { ok: true, ...chronicle(Number(body.since) || 0) } : { ok: false }),
+    '/api/world': () => (world ? { ok: true, lands: world() } : { ok: false }),
     '/api/force-stop': (body) => forceStop(body.sessionId),
     '/api/seen': (body) => {
       registry.markSeen(body.sessionId);

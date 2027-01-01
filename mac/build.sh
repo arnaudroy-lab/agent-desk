@@ -1,10 +1,10 @@
 #!/bin/sh
-# Compile « Agent Desk.app » pour ce Mac. À relancer si le dossier du projet ou Node change de place.
+# Compile « Agent Desk RPG.app » pour ce Mac. À relancer si le dossier du projet ou Node change de place.
 set -eu
 cd "$(dirname "$0")"
 root="$(cd .. && pwd)"
 node="$(command -v node)"
-app="build/Agent Desk.app"
+app="build/Agent Desk RPG.app"
 
 mkdir -p "$app/Contents/MacOS"
 swiftc -O AgentDesk.swift -o "$app/Contents/MacOS/AgentDesk"
@@ -27,7 +27,7 @@ plutil -create xml1 "$plist"
 add() { plutil -insert "$1" "$2" "$3" "$plist"; }
 add CFBundleExecutable -string AgentDesk
 add CFBundleIdentifier -string local.agent-desk
-add CFBundleName -string "Agent Desk"
+add CFBundleName -string "Agent Desk RPG"
 add CFBundlePackageType -string APPL
 add CFBundleIconFile -string AppIcon
 add LSUIElement -bool true

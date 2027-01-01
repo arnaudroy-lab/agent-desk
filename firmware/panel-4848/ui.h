@@ -25,7 +25,8 @@ struct Tile {
   std::string key, status, stage, mood, flags, name, meta, tool;
   int level, color, context, slot;
   int x = 0, y = 0, room = 0, more = 0;  // place à la taverne, calculée par le Mac
-  std::string robots;
+  std::string robots, boss;
+  int hp = 0;
 };
 
 struct Frame {
@@ -97,7 +98,7 @@ static Face detailFace;
 static std::string confirmKey;
 
 struct Guest {
-  lv_obj_t *box, *name, *bubble, *more, *robot[3];
+  lv_obj_t *box, *name, *bubble, *more, *robot[3], *monster, *life, *lifeLeft;
   Face face;
   std::string key;
 };
@@ -586,6 +587,9 @@ static void drawTavern() {
     visible(guest.box, tile != NULL);
     visible(guest.name, tile != NULL);
     visible(guest.bubble, tile && *bubbleText(*tile));
+    const bool fighting = tile && !tile->boss.empty();
+    visible(guest.monster, fighting);
+    visible(guest.life, fighting);
     if (!tile) continue;
     const lv_coord_t left = tile->x - GUEST_SIZE / 2, top = tile->y - GUEST_SIZE;
     lv_obj_set_pos(guest.box, left, top);
@@ -606,6 +610,14 @@ static void drawTavern() {
     lv_obj_update_layout(guest.bubble);
     const lv_coord_t wide = lv_obj_get_width(guest.bubble);
     lv_obj_set_pos(guest.bubble, LV_CLAMP(2, tile->x - wide / 2, 478 - wide), top - 18);
+    // Le boss fait face à son héros, à gauche, au-dessus du plateau de la table.
+    if (fighting) {
+      const lv_coord_t x = LV_MAX(0, tile->x - 62);
+      lv_img_set_src(guest.monster, bossImage(tile->boss.c_str()));
+      lv_obj_set_pos(guest.monster, x, top + 2);
+      lv_obj_set_pos(guest.life, x + 7, top - 1);
+      lv_obj_set_width(guest.lifeLeft, LV_MAX(1, tile->hp * 30 / 100));
+    }
     // Les robots, en colonne à droite, au-dessus du plateau de la table.
     size_t from = 0;
     for (int robot = 0; robot < 3; robot++) {
@@ -633,6 +645,12 @@ static void buildTavern(lv_obj_t *screen) {
   }
   for (int i = 0; i < GUESTS; i++) {
     Guest &guest = guests[i];
+    // Le boss est posé dans la salle, pas dans la boîte du héros : il déborde à sa gauche.
+    guest.monster = lv_img_create(tavernBox);
+    guest.life = box(tavernBox, 0, 0, 30, 4, 0x17120e);
+    guest.lifeLeft = box(guest.life, 0, 0, 30, 4, 0xe5484d);
+    visible(guest.monster, false);
+    visible(guest.life, false);
     // La boîte déborde à droite pour les robots, sans masquer le voisin : elle est transparente.
     guest.box = box(tavernBox, 0, 0, GUEST_SIZE + 26, GUEST_SIZE, 0x000000);
     lv_obj_set_style_bg_opa(guest.box, LV_OPA_TRANSP, 0);
@@ -1030,6 +1048,13 @@ void uiLine(const std::string &line) {
       tile.y = LV_CLAMP(0, tile.y, 480);
       tile.robots = fields[14];
       tile.more = atoi(fields[15].c_str());
+    }
+    if (fields.size() >= 17) {
+      const size_t at = fields[16].find(',');
+      if (at != std::string::npos) {
+        tile.boss = fields[16].substr(0, at);
+        tile.hp = LV_CLAMP(0, atoi(fields[16].c_str() + at + 1), 100);
+      }
     }
     nextFrame.tiles.push_back(tile);
   } else if (tag == "FIN") {

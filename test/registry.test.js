@@ -201,3 +201,11 @@ test('les actions d’un sous-agent sont comptées, et il reste lisible jusqu’
   registry.resume('s1');
   assert.deepEqual(departed(), []);
 });
+
+test('une quête retient ce que le héros y a fait, pour son butin', () => {
+  const registry = createRegistry();
+  const hook = (hook_event_name, more) => registry.applyHook({ session_id: 'butin', cwd: '/x/p', hook_event_name, ...more });
+  hook('UserPromptSubmit', { prompt: 'Corriger' });
+  for (const tool_name of ['Read', 'Edit', 'Edit', 'Bash']) hook('PreToolUse', { tool_name, tool_input: {} });
+  assert.deepEqual(registry.get('butin').quests.at(-1).deeds, { explore: 1, forge: 2, combat: 1 });
+});

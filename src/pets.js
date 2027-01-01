@@ -24,6 +24,17 @@ function load(path) {
   }
 }
 
+// Les quêtes réussies par projet, et la date de la première : ce qui fait grandir une terre.
+const tally = (quests, lands = {}) => {
+  for (const quest of quests) {
+    if (!quest.done) continue;
+    const land = (lands[quest.project ?? '?'] ??= { done: 0, since: quest.startedAt });
+    land.done++;
+    land.since = Math.min(land.since, quest.startedAt);
+  }
+  return lands;
+};
+
 // Des compteurs, des places et le journal des quêtes : de chaque message, seulement le titre.
 const JOURNALS_MAX = 100;
 export function createPetStore({ path, levels = () => undefined, now = Date.now }) {
@@ -88,16 +99,36 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       };
     },
 
+    // Les terres de la carte, dans l'ordre de leur découverte.
+    world() {
+      const total = new Map();
+      for (const entry of pets.values()) {
+        for (const [name, { done, since }] of Object.entries(entry.lands ?? tally(entry.quests ?? []))) {
+          const land = total.get(name) ?? { quests: 0, since };
+          total.set(name, { quests: land.quests + done, since: Math.min(land.since, since) });
+        }
+      }
+      return [...total].sort(([, a], [, b]) => a.since - b.since).map(([name, { quests }]) => ({ name, quests }));
+    },
+
     quests: (id) => pets.get(id)?.quests ?? [],
 
     keepQuests(id, quests) {
       if (!quests.length || JSON.stringify(quests) === JSON.stringify(pet(id).quests)) return;
-      pet(id).quests = quests;
+      // Compté à part : le journal s'efface avec le temps, une terre ne doit pas rétrécir.
+      const entry = pet(id);
+      const known = new Set((entry.quests ?? []).map((quest) => quest.startedAt));
+      entry.lands ??= tally(entry.quests ?? []);
+      tally(quests.filter((quest) => !known.has(quest.startedAt)), entry.lands);
+      entry.quests = quests;
       dirty = true;
       // Les vieux journaux s'effacent : le fichier ne doit pas garder les messages indéfiniment.
       const held = [...pets.values()].filter((entry) => entry.quests);
       held.sort((a, b) => b.quests.at(-1).startedAt - a.quests.at(-1).startedAt);
-      for (const entry of held.slice(JOURNALS_MAX)) delete entry.quests;
+      for (const old of held.slice(JOURNALS_MAX)) {
+        old.lands ??= tally(old.quests);
+        delete old.quests;
+      }
     },
 
     // L'ordre est décidé par l'appelant : les places se suivent, sans trou.

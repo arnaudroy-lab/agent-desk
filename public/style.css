@@ -241,7 +241,69 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 @media (prefers-reduced-motion: reduce) { #chronicle { animation-duration: 1ms; } }
 
 /* La taverne : une salle carrée, à la place et à la taille de la grille. */
-#tavern { border: 2px solid #3a2a1c; border-radius: 12px; overflow: hidden; }
+#tavern { position: relative; border: 2px solid #3a2a1c; border-radius: 12px; overflow: hidden; }
+/* Le duel prend la place de la salle. */
+#tavern .duel-open, #tavern .map-open { position: absolute; z-index: 5; top: 8px; right: 8px; margin: 0; padding: 4px 9px; }
+#tavern .map-open { right: auto; left: 8px; }
+/* Le duel ou la carte prend la place de la salle. */
+#tavern.dueling .room, #tavern.mapping .room, #tavern.dueling > button, #tavern.mapping > button { display: none; }
+.world { position: relative; aspect-ratio: 1; background: url(map.webp) center / cover; }
+.world[hidden] { display: none; }
+/* Le dessin du lieu se pose au centre de la clairière, le nom et les héros dessous. */
+.world .land { position: absolute; width: 24%; translate: -50% -42%; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.world .land > canvas { width: 88%; aspect-ratio: 1; margin-bottom: -8%; }
+.world .land strong, .world .land span { position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; background: #17120ed9; color: #f4e6c8; font: 10px/1.4 ui-monospace, Menlo, monospace; }
+.world .land span { color: #c9a86a; }
+.world .party { display: flex; justify-content: center; align-items: center; pointer-events: auto; }
+.world .party button { width: 34%; min-width: 26px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.world .party canvas { display: block; width: 100%; aspect-ratio: 1; }
+.world .party b { padding: 0 3px; background: #17120ed9; color: #f4e6c8; font: 700 9px ui-monospace, Menlo, monospace; }
+.world .map-close { position: absolute; top: 8px; right: 8px; margin: 0; }
+.world .extra { position: absolute; left: 10px; bottom: 6px; margin: 0; color: #f4e6c8; font-size: 11px; text-shadow: 0 1px 2px #000; }
+.duel { position: relative; aspect-ratio: 1; background: url(arena.webp) center / cover; color: #f4e6c8; }
+.duel[hidden], .duel .pause[hidden] { display: none; }
+.duel p { margin: 0; }
+.duel button { margin: 0; }
+.duel-head { position: absolute; top: 3%; left: 4%; right: 4%; display: flex; justify-content: space-between; align-items: center; }
+.duel h2 { margin: 0; padding: 2px 8px; border-radius: 6px; background: #17120ed9; font-size: 13px; }
+/* Les deux combattants se tiennent sur le pavé de l'arène, leur vie au-dessus des murs. */
+.duel .field { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; pointer-events: none; }
+.duel .fighter, .duel .monster { position: relative; min-width: 0; }
+.duel strong, .duel progress, .duel span { position: absolute; left: 10%; width: 80%; text-align: center; font: 11px/1.4 ui-monospace, Menlo, monospace; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+/* Un cartouche derrière chaque nom : les bannières de l'arène les rendraient illisibles. */
+.duel strong, .duel span { left: 18%; width: 64%; border-radius: 4px; background: #17120ee6; text-shadow: none; }
+.duel strong { top: 13%; }
+.duel progress { top: 17%; accent-color: #3fbf6f; }
+.duel .monster progress { accent-color: #e5484d; }
+.duel span { top: 19.5%; }
+.duel canvas { position: absolute; bottom: 25%; left: 14%; width: 72%; aspect-ratio: 1; }
+.duel .foot { position: absolute; left: 4%; right: 4%; bottom: 3%; display: flex; flex-direction: column; gap: 4px; padding: 7px; border: 2px solid #3a2a1c; border-radius: 10px; background: #17120ee6; }
+.duel .intent { font-weight: 700; text-align: center; font-size: 13px; }
+.duel .muted { text-align: center; font-size: 11px; }
+.duel .moves { display: flex; justify-content: center; gap: 8px; }
+/* Les effets : chiffres, éclats et bouclier, posés sur le combattant touché. */
+.duel .fx { position: absolute; z-index: 1; left: 20%; width: 60%; bottom: 45%; text-align: center; font: 800 26px/1 ui-monospace, Menlo, monospace; color: #ffe27a; text-shadow: 0 2px 0 #17120e, 2px 0 0 #17120e, -2px 0 0 #17120e, 0 -2px 0 #17120e; }
+.duel .fx.hurt { color: #ff6b6f; }
+.duel .fx.heal { color: #6dffa0; }
+.duel .fx.spark { bottom: 36%; font-size: 72px; color: #fff3b0; }
+.duel .fx.shield { bottom: 38%; font-size: 52px; }
+.duel .monster canvas.charging { animation: charge .7s ease-in-out infinite alternate; }
+@keyframes charge { from { filter: drop-shadow(0 0 4px #ff3b30); } to { filter: drop-shadow(0 0 16px #ff3b30) brightness(1.25); } }
+@media (prefers-reduced-motion: reduce) { .duel .monster canvas.charging { animation: none; filter: drop-shadow(0 0 10px #ff3b30); } }
+/* Les épées : plantées par la garde, elles se croisent au milieu de l'arène. */
+.duel .swords { position: absolute; left: 34%; width: 32%; bottom: 33%; aspect-ratio: 1; pointer-events: none; }
+.duel .swords img { position: absolute; bottom: 0; height: 82%; transform-origin: 50% 86%; }
+.duel .swords .hero { left: -4%; rotate: 30deg; animation: guard-left .9s ease-in-out infinite alternate; }
+.duel .swords .foe { right: -4%; rotate: -30deg; animation: guard-right .9s ease-in-out infinite alternate; }
+@keyframes guard-left { from { rotate: 20deg; } to { rotate: 40deg; } }
+@keyframes guard-right { from { rotate: -20deg; } to { rotate: -40deg; } }
+.duel .swords .fx.spark { bottom: 48%; font-size: 48px; }
+.duel .swords[data-over='won'] img, .duel .swords[data-over='lost'] img { animation: none; }
+.duel .swords[data-over='won'] .foe, .duel .swords[data-over='lost'] .hero { translate: 0 24%; opacity: .55; }
+.duel .swords[data-over='won'] .foe { rotate: 105deg; }
+.duel .swords[data-over='lost'] .hero { rotate: -105deg; }
+@media (prefers-reduced-motion: reduce) { .duel .swords img { animation: none; } }
+.duel .pause { z-index: 2; position: absolute; inset: 11% 0 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; padding: 16px; background: #0d1017f2; text-align: center; }
 .room { position: relative; aspect-ratio: 1; }
 .room .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* La table passe devant les héros mais sous leurs noms ; le bouton ne doit donc pas créer son propre plan. */
@@ -256,6 +318,15 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .room .robots canvas { width: 100%; margin-top: -34%; }
 .room .robots b { order: -1; padding: 0 3px; border-radius: 3px; background: #17120ed9; color: #f4e6c8; font: 700 9px/1.4 ui-monospace, Menlo, monospace; }
 /* La bulle part au-dessus de la première rangée : elle ne recouvre aucun héros. */
+/* Le boss fait face à son héros, à gauche : les robots ont la droite. */
+.room .foe { position: absolute; z-index: 1; left: -52%; bottom: 36%; width: 72%; font-style: normal; }
+.room .guest .foe canvas { display: block; position: static; width: 100%; }
+.room .foe b { display: block; height: 3px; width: 60%; margin: 0 auto -12%; background: linear-gradient(90deg, #e5484d var(--hp, 100%), #17120e var(--hp, 100%)); box-shadow: 0 0 0 1px #17120e; }
+.room .foe.hit { animation: foe-hit .35s steps(4); }
+.room .foe.fallen { animation: foe-fall 1.2s ease-in forwards; }
+@keyframes foe-hit { 25% { translate: -12% 0; filter: brightness(2.2); } 75% { translate: 8% 0; } }
+@keyframes foe-fall { 40% { rotate: -90deg; opacity: 1; } 100% { rotate: -90deg; translate: 0 30%; opacity: 0; visibility: hidden; } }
+.room .guest .bag { position: absolute; z-index: 2; left: -14%; bottom: 0; width: 42%; }
 .room .bubble { position: absolute; z-index: 4; bottom: 61%; width: 52%; padding: 7px 9px; border: 2px solid #17120e; border-radius: 8px; background: #f4e6c8; color: #2a190c; font: 11px/1.35 ui-monospace, Menlo, monospace; }
 .room .bubble::after { content: ''; position: absolute; top: 100%; left: clamp(8px, calc(var(--tail) / 52 * 100%), calc(100% - 20px)); translate: -50% 0; border: 6px solid transparent; border-top-color: #f4e6c8; }
 .room .bubble p { margin: 0; overflow-wrap: anywhere; }
@@ -265,9 +336,18 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 
 /* Les boss : un petit monstre en coin de tuile, et sa jauge de vie dans la fiche. */
 .tile { position: relative; }
-.tile-boss { position: absolute; left: 6px; top: 6px; width: 28%; aspect-ratio: 1; image-rendering: pixelated; }
-.fight canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.tile-boss { position: absolute; left: 4px; top: 4px; width: 38%; aspect-ratio: 1; }
+.fight canvas { width: 96px; height: 96px; }
 .fight progress { width: 100%; accent-color: #e5484d; }
+/* Le sac : des cases comme dans un jeu de rôle, la rareté se lit à la bordure. */
+.loot summary { cursor: pointer; }
+.loot .slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 8px; }
+.loot .slots button, .loot .slots i { aspect-ratio: 1; margin: 0; padding: 3px; border: 2px solid #2a2d35; border-radius: 6px; background: #12141a; }
+.loot .slots .common { border-color: #8b93a1; }
+.loot .slots .rare { border-color: #4c8dff; }
+.loot .slots .legendary { border-color: #ffb020; box-shadow: 0 0 6px #ffb02080; }
+.loot .slots canvas { display: block; width: 100%; }
+.loot p { margin: 6px 0 0; overflow-wrap: anywhere; }
 
 /* Les boutons à icône de l'en-tête : resserrés, ils tiennent sur une ligne en popup comme en grand. */
 header { column-gap: 6px; }

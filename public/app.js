@@ -7,7 +7,10 @@ import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
 import { createLevelWatch, partyStage } from './celebrate.js';
 import { createAlertWatch } from './alerts.js';
 import { createTavern } from './tavern.js';
+import { createDuel } from './duel.js';
+import { createWorld } from './world.js';
 import { bossFor, drawBoss } from './boss.js';
+import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
 import { createChronicle } from './chronicle.js';
 
 const tilesBox = document.getElementById('tiles');
@@ -183,7 +186,7 @@ function tileView(id) {
   const name = el('span', face, '', 'name');
   const meta = el('span', face, '', 'meta');
   const boss = el('canvas', root, '', 'tile-boss');
-  boss.width = boss.height = 48;
+  boss.width = boss.height = 192;
   root.onclick = () => {
     chronicle.close();
     selected = selected === id ? null : id;
@@ -309,7 +312,7 @@ function buildCard(id) {
   const fight = section('Boss');
   fight.box.className = 'fight';
   const monster = el('canvas', fight.box);
-  monster.width = monster.height = 96;
+  monster.width = monster.height = 192;
   const life = el('progress', fight.box);
   life.max = 100;
   const hero = section('Héros');
@@ -321,6 +324,10 @@ function buildCard(id) {
     return { skill, bar, count: el('span', value) };
   });
   const trophies = el('ul', hero.box, '', 'trophies');
+  const loot = el('details', body, '', 'loot');
+  const lootTitle = el('summary', loot);
+  const slots = el('div', loot, '', 'slots');
+  const lootInfo = el('p', loot, '', 'muted');
   const quests = section('Quêtes');
   const questList = el('ul', quests.box, '', 'quests');
   const background = section('Commandes en arrière-plan');
@@ -388,7 +395,7 @@ function buildCard(id) {
   });
   return {
     id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null,
   };
 }
 
@@ -457,6 +464,29 @@ function renderSaga(card, agent) {
   }));
 }
 
+// Le sac : le plus récent en premier, complété de cases vides pour garder la forme d'un inventaire.
+function renderBag(card, agent) {
+  const items = bagOf(agent).slice(0, 24);
+  card.lootTitle.textContent = `Sac de butin · ${items.length}`;
+  // Reconstruit seulement quand le contenu change : un clic en cours n'est pas perdu.
+  const signature = items.map((item) => item.at).join();
+  if (signature === card.lootSignature) return;
+  card.lootSignature = signature;
+  card.lootInfo.textContent = items.length ? 'Touche un objet pour voir d’où il vient.' : 'Une quête réussie y dépose un objet.';
+  const filled = items.map((item) => {
+    const words = `${ITEMS[item.kind].name} ${RARITIES[item.rarity]} : ${visible(item.title)}`;
+    const slot = button(card.slots, '', item.rarity, () => (card.lootInfo.textContent = words));
+    slot.setAttribute('aria-label', words);
+    slot.title = words;
+    const canvas = el('canvas', slot);
+    canvas.width = canvas.height = 160;
+    drawItem(canvas, item.kind);
+    return slot;
+  });
+  const empty = Array.from({ length: Math.max(0, 6 - items.length, (6 - (items.length % 6)) % 6) }, () => el('i', null));
+  card.slots.replaceChildren(...filled, ...empty);
+}
+
 function renderBoss(card, agent) {
   const boss = bossFor(agent, Date.now());
   card.fight.box.hidden = !boss;
@@ -504,6 +534,7 @@ function renderPanel() {
 
   renderBoss(card, agent);
   renderSaga(card, agent);
+  renderBag(card, agent);
 
   card.background.box.hidden = !agent.background.length;
   card.backgroundList.replaceChildren(...agent.background.map((task) => {
@@ -651,7 +682,7 @@ const HOOK_NOTES = {
 // Onglet des hooks : état de chaque outil, et une confirmation avant toute écriture.
 function hooksPane() {
   const pane = el('div', null);
-  el('p', pane, 'Les hooks préviennent Agent Desk de ce que fait chaque agent. Une installation vaut pour tous tes projets.', 'muted');
+  el('p', pane, 'Les hooks préviennent Agent Desk RPG de ce que fait chaque agent. Une installation vaut pour tous tes projets.', 'muted');
   const list = el('div', pane);
   const message = el('p', pane, '', 'muted');
 
@@ -804,6 +835,8 @@ function render() {
   renderTiles();
   renderPanel();
   tavern.render(agents, frame, inTavern);
+  duel.render(agents);
+  world.render(agents);
   document.getElementById('tavern-open').setAttribute('aria-pressed', String(inTavern));
 
   const waits = (a) => a.requests.length > 0 || a.status === 'waiting';
@@ -820,7 +853,7 @@ function render() {
   }
   viewButtons.need.textContent = waiting ? `Besoin de toi (${waiting})` : 'Besoin de toi';
   for (const [name, node] of Object.entries(viewButtons)) node.setAttribute('aria-pressed', String(name === view));
-  document.title = waiting ? `(${waiting}) Agent Desk` : 'Agent Desk';
+  document.title = waiting ? `(${waiting}) Agent Desk RPG` : 'Agent Desk RPG';
   // Dans l'app Mac, le nombre s'affiche à côté de l'icône de la barre des menus.
   window.webkit?.messageHandlers?.desk?.postMessage(waiting);
 }
@@ -877,6 +910,8 @@ async function connect() {
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
+const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id) });
+const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id) });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
 connect();
@@ -892,6 +927,8 @@ setInterval(() => {
   for (const { canvas, status, options } of shown ? card.sprites : []) drawSprite(canvas, status, frame, options);
   team.animate(frame);
   tavern.animate(frame);
+  duel.animate(frame);
+  world.animate(frame);
   for (const { boss, agent } of tiles.values()) {
     const found = agent && bossFor(agent, Date.now());
     if (found) drawBoss(boss, found.kind, frame);
