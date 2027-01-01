@@ -94,6 +94,20 @@ function requestView(request) {
   if (request.kind === 'reply') {
     const until = new Date(request.expiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     el('strong', box, `Il a fini et attend ta réponse jusqu’à ${until}.`);
+    if (request.question) {
+      // La question est montrée avec les boutons : on ne répond pas à ce qu'on n'a pas lu.
+      el('p', box, request.question);
+      const answer = async (text) => {
+        if (Date.now() < armedAt) return;
+        controls.forEach((c) => (c.disabled = true));
+        const sessionId = agents.find((a) => a.requests.some((r) => r.id === request.id))?.id;
+        const { ok } = await post('/api/message', { sessionId, text });
+        if (ok) return;
+        controls.forEach((c) => (c.disabled = false));
+        error.textContent = 'Réponse non envoyée : la demande a peut-être déjà été traitée.';
+      };
+      for (const word of ['Oui', 'Non']) controls.push(button(box, word, '', () => answer(word)));
+    }
     controls.push(button(box, 'Arrêter maintenant', '', () => decide({ type: 'pass' })));
     box.append(error);
     return box;

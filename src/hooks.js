@@ -158,6 +158,13 @@ export function createHookHandler({ registry, pending, hasViewers, onChange = ()
   return { handle, decide, stop, message, queued };
 }
 
+// La question qui clôt la réponse, s'il y en a une : la dernière ligne, sans la mise en forme Markdown.
+const closingQuestion = (text) => {
+  if (typeof text !== 'string') return undefined;
+  const last = text.trim().split('\n').pop().replace(/[*_`]+/g, '').trim();
+  return last.endsWith('?') ? last.slice(-300) : undefined;
+};
+
 const rank = (agent) => (agent.requests.length ? 0 : agent.status === 'waiting' ? 1 : agent.status === 'ended' ? 3 : 2);
 
 export function buildSnapshot(registry, pending, queued = () => null) {
@@ -167,7 +174,7 @@ export function buildSnapshot(registry, pending, queued = () => null) {
       .filter((item) => item.sessionId === agent.id)
       // Une autorisation ou une question bloque quelqu'un : elle passe avant l'attente de réponse.
       .sort((a, b) => (a.kind === 'reply') - (b.kind === 'reply'))
-      .map(({ id, kind, event, expiresAt }) => ({ id, kind, toolName: event.tool_name, toolInput: event.tool_input, ...(kind === 'reply' && { expiresAt }), ...(event.agent_id && { helper: event.agent_type ?? 'sous-agent' }) }));
+      .map(({ id, kind, event, expiresAt }) => ({ id, kind, toolName: event.tool_name, toolInput: event.tool_input, ...(kind === 'reply' && { expiresAt, question: closingQuestion(event.last_assistant_message) }), ...(event.agent_id && { helper: event.agent_type ?? 'sous-agent' }) }));
     let { status } = agent;
     if (requests.length) status = requests[0].kind;
     else if (agent.stopRequested && status === 'working') status = 'stopping';

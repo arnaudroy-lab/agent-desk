@@ -383,3 +383,14 @@ test('l’avis de fin d’une commande n’est pas un message de l’utilisateur
   stopped.send(notice());
   assert.equal(stopped.registry.get('s1').stopRequested, true);
 });
+
+test('une réponse qui finit par une question la signale, pour un Oui ou Non en un clic', () => {
+  const asked = (text) => {
+    const { send, pending, registry } = holding();
+    send(after('Stop', { last_assistant_message: text }));
+    return buildSnapshot(registry, pending).agents[0].requests[0].question;
+  };
+  assert.equal(asked('C’est prêt.\n\nJe commence la carte ?\n'), 'Je commence la carte ?');
+  assert.equal(asked('Tu veux quoi ? Moi je continue.'), undefined);
+  assert.equal(asked(undefined), undefined);
+});
