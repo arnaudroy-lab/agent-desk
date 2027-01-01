@@ -48,7 +48,9 @@ function show() {
   bubble.className = 'bubble';
   const figure = root.appendChild(document.createElement('div'));
   figure.className = 'figure';
-  const canvas = figure.appendChild(document.createElement('canvas'));
+  const aura = figure.appendChild(document.createElement('div'));
+  aura.className = 'aura';
+  const canvas = aura.appendChild(document.createElement('canvas'));
   canvas.width = canvas.height = 256;
   const team = figure.appendChild(document.createElement('div'));
   team.className = 'team';
@@ -68,6 +70,7 @@ function show() {
     root.style.setProperty('--status', STATUSES[card.status].color);
     // Une demande garde sa couleur : la fête ne doit pas la cacher.
     root.classList.toggle('party', Boolean(card.party) && !['permission', 'question', 'waiting'].includes(card.status));
+    aura.classList.toggle('party', Boolean(card.party));
     bubble.textContent = visible(card.said);
     bubble.hidden = !card.said;
     name.textContent = visible(card.more ? `${card.name} +${card.more}` : card.name);

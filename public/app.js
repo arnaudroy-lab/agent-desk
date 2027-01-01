@@ -181,7 +181,8 @@ const activityLabel = (agent) => {
 function tileView(id) {
   const root = el('button', null, '', 'tile');
   const face = el('span', root, '', 'face');
-  const canvas = el('canvas', face);
+  const aura = el('span', face, '', 'aura');
+  const canvas = el('canvas', aura);
   canvas.width = canvas.height = 256;
   const name = el('span', face, '', 'name');
   const meta = el('span', face, '', 'meta');
@@ -194,7 +195,7 @@ function tileView(id) {
     arm();
     render();
   };
-  return { root, canvas, name, meta, boss, agent: null };
+  return { root, aura, canvas, name, meta, boss, agent: null };
 }
 
 function updateTile(tile, agent) {
@@ -215,6 +216,7 @@ function updateTile(tile, agent) {
   tile.root.dataset.background = String(running > 0);
   const party = parties.get(agent.id);
   tile.root.classList.toggle('party', Boolean(party));
+  tile.aura.classList.toggle('party', Boolean(party));
   // La nouveauté prend la place du compteur, le temps de la fête.
   if (party) tile.meta.textContent = party.from ? 'Évolution !' : `Niveau ${party.level} !`;
   if (running) tile.root.title += ' · commande en arrière-plan';
@@ -287,8 +289,11 @@ const ago = (at) => {
 function buildCard(id) {
   const root = el('div', null, '', 'card');
   const head = el('div', root, '', 'head');
-  const canvas = el('canvas', head);
+  const aura = el('div', head, '', 'aura');
+  const canvas = el('canvas', aura);
   canvas.width = canvas.height = 256;
+  const banner = el('span', aura, '', 'aura-banner');
+  banner.hidden = true;
   const badge = el('span', head, '', 'badge');
   const rank = el('div', head, '', 'rank');
   const level = el('p', rank, '', 'level');
@@ -394,7 +399,7 @@ function buildCard(id) {
     error.textContent = result.ok ? '' : `Arrêt forcé impossible : ${result.error ?? 'erreur inconnue'}`;
   });
   return {
-    id, root, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
+    id, root, aura, banner, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
     reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null,
   };
 }
@@ -517,6 +522,11 @@ function renderPanel() {
   panel.dataset.status = agent.status;
   panel.style.setProperty('--project', badgeColor(agent.cwd));
   drawSprite(card.canvas, agent.status, frame, spriteOptions(agent));
+  // « celebration » : plus bas, « party » désigne l'équipe des sous-agents.
+  const celebration = parties.get(agent.id);
+  card.aura.classList.toggle('party', Boolean(celebration));
+  card.banner.hidden = !celebration;
+  if (celebration) card.banner.textContent = celebration.from ? 'Évolution !' : `Niveau ${celebration.level} !`;
   card.name.textContent = visible(agent.name);
   card.badge.textContent = agent.status === 'waiting' ? `Attend dans ${appOf(agent)}` : STATUSES[agent.status].label;
   card.project.textContent = visible(agent.cwd.split('/').filter(Boolean).pop() ?? '');
