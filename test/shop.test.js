@@ -79,3 +79,14 @@ test('une session dont le journal a été effacé ne recompte pas ses quêtes', 
   store.keepQuests('ancienne', [boss(0), boss(1)]);
   assert.equal(store.tavern().bosses, before.bosses + 1);
 });
+
+test('les lieux se gagnent dans l’ordre, et la victoire est gardée', async () => {
+  const path = temp();
+  const store = createPetStore({ path });
+  for (const id of ['forest', 'inconnu', undefined, ['yard']]) assert.equal(store.clear(id), false);
+  assert.equal(store.clear('yard'), true);
+  assert.equal(store.clear('yard'), false, 'déjà gagné');
+  assert.equal(store.clear('forest'), true);
+  await store.save();
+  assert.deepEqual(createPetStore({ path }).cleared(), ['yard', 'forest']);
+});

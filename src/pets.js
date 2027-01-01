@@ -6,6 +6,7 @@ import { kindFor } from '../public/boss.js';
 import { TROPHIES, trophiesFor } from '../public/saga.js';
 import { CATALOG, DAILY_REWARD, coinsOf, dailyQuest } from '../public/shop.js';
 import { SLOTS, bossesOf, gearById } from '../public/gear.js';
+import { isOpen } from '../public/arenas.js';
 
 // Le barème par défaut est celui d'agents-deck ; il se règle depuis le desk (voir public/levels.js).
 export { progressFor };
@@ -59,7 +60,7 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   // « @tavern » n'est pas une session : il est gardé à part pour ne pas entrer dans les totaux.
   const { '@tavern': saved, ...sessions } = load(path);
   const pets = new Map(Object.entries(sessions));
-  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, ...saved };
+  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, cleared: [], ...saved };
   let dirty = false;
 
   const pet = (id) => {
@@ -231,6 +232,15 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
 
     gearOf,
     owned: () => [...tavern.owned],
+    cleared: () => [...tavern.cleared],
+
+    // Les lieux se gagnent dans l'ordre : le desk n'en saute aucun.
+    clear(id) {
+      if (!isOpen(id, tavern.cleared) || tavern.cleared.includes(id)) return false;
+      tavern.cleared.push(id);
+      dirty = true;
+      return true;
+    },
 
     // « item » à null retire ce que l'emplacement portait.
     equip(project, slot, item) {

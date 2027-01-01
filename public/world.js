@@ -1,6 +1,8 @@
 // La carte du monde : chaque projet est une terre, qui grandit avec les quêtes qu'on y réussit.
 import { drawSprite } from './sprite.js';
 import { visible } from './text.js';
+import { ARENAS, isOpen } from './arenas.js';
+import { drawFoe } from './boss.js';
 
 // Les clairières de map.webp, en pourcentages. Une terre garde sa place tant que les précédentes restent affichées.
 export const SPOTS = [[23, 23], [64, 19], [43, 43], [79, 48], [20, 56], [56, 66], [81, 76], [30, 79]].map(([x, y]) => ({ x, y }));
@@ -34,7 +36,8 @@ function paint(canvas, tier) {
   else sheet.addEventListener('load', draw, { once: true });
 }
 
-export function createWorld({ box, el, button, post, spriteOptions, open }) {
+export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight }) {
+  const playable = (arena) => isOpen(arena.id, cleared()) && agents.some((agent) => agent.status !== 'ended');
   let lands = [];
   let agents = [];
   let showing = false;
@@ -45,7 +48,35 @@ export function createWorld({ box, el, button, post, spriteOptions, open }) {
   const launch = button(box, '🗺 Carte', 'map-open', () => show(true));
   const map = el('div', box, '', 'world');
   map.hidden = true;
+  // Les lieux de duel, dans les coins que les terres des projets ne prennent pas.
+  const duels = ARENAS.map((arena) => {
+    const node = button(map, '', 'arena', () => {
+      if (!playable(arena)) return;
+      show(false);
+      fight(arena.id);
+    });
+    node.style.left = `${arena.spot.x}%`;
+    node.style.top = `${arena.spot.y}%`;
+    const canvas = el('canvas', node);
+    canvas.width = canvas.height = 160;
+    el('strong', node, arena.name);
+    const info = el('span', node);
+    return { arena, node, canvas, info };
+  });
+  // Après les lieux : les héros des terres passent devant et restent touchables.
   const places = el('div', map);
+  // Le dernier monstre du lieu lui sert d'enseigne.
+  function signs() {
+    for (const { arena, node, canvas, info } of duels) {
+      const opened = isOpen(arena.id, cleared());
+      node.classList.toggle('locked', !opened);
+      node.disabled = !playable(arena);
+      const text = opened ? `Niv. ${arena.level}${cleared().includes(arena.id) ? ' ✓' : ''}` : `🔒 gagne au niv. ${arena.level - 1}`;
+      info.textContent = text;
+      node.setAttribute('aria-label', `${arena.name}, ${text}`);
+      drawFoe(canvas, arena.sheet, arena.foes.at(-1).cell, 0);
+    }
+  }
   const extra = el('p', map, '', 'extra');
   button(map, '✕', 'map-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
 
@@ -65,6 +96,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open }) {
   }
 
   function update() {
+    signs();
     const { shown, hidden } = regions(lands, agents);
     extra.textContent = hidden ? `+ ${hidden} terre${hidden > 1 ? 's' : ''} hors de la carte` : '';
     // Reconstruit seulement quand la carte change : un clic en cours n'est pas perdu.
@@ -109,6 +141,8 @@ export function createWorld({ box, el, button, post, spriteOptions, open }) {
     animate(frame) {
       if (!showing || box.hidden) return;
       draw(frame);
+      // Les enseignes se redessinent : leur planche peut arriver après l'ouverture de la carte.
+      if (ticks % 4 === 0) signs();
       // Une quête finie vient d'être enregistrée : la carte la rattrape sans qu'on la rouvre.
       if (++ticks % 40 === 0) load();
     },

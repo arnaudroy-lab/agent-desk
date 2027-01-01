@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -334,4 +334,14 @@ test('les objets achetés accompagnent le flux, et une session sans dossier n’
   assert.deepEqual(server.snapshot().owned, ['axe']);
   registry.list = ((list) => () => list().map((agent) => ({ ...agent, cwd: undefined })))(registry.list);
   assert.deepEqual(server.snapshot().agents[0].gear, {});
+});
+
+test('les victoires passent par l’API, jeton exigé, et le flux les annonce', async (t) => {
+  const won = [];
+  const { port, server } = await setup(t, { victory: (arena) => arena === 'yard' && Boolean(won.push(arena)), cleared: () => [...won] });
+  const body = JSON.stringify({ arena: 'yard' });
+  assert.equal((await call(port, '/api/victory', { headers: { 'content-type': 'application/json' }, body })).status, 401);
+  const answer = await call(port, '/api/victory', { headers: { 'content-type': 'application/json', 'x-desk-token': TOKEN }, body });
+  assert.deepEqual(JSON.parse(answer.body), { ok: true });
+  assert.deepEqual(server.snapshot().cleared, ['yard']);
 });

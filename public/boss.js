@@ -9,8 +9,7 @@ export const BOSSES = {
   goblin: { name: 'Gobelin des bugs', cell: 1 },
   dragon: { name: 'Dragon de la quête sans fin', cell: 2 },
 };
-// Chargée au premier dessin seulement : ce module sert aussi au desk, qui n'affiche rien.
-let sheet;
+// Les planches sont chargées au premier dessin seulement : ce module sert aussi au desk, qui n'affiche rien.
 
 // Le monstre que vaut une quête à un instant donné, ou rien si elle n'a pas résisté.
 export function kindFor(quest, at) {
@@ -30,13 +29,17 @@ export function bossFor(agent, now) {
   return { kind, name: BOSSES[kind].name, hp };
 }
 
-export function drawBoss(canvas, kind, frame) {
-  sheet ??= Object.assign(new Image(), { src: 'monsters.webp' });
+const sheets = new Map();
+export function drawFoe(canvas, file, cell, frame) {
+  if (!sheets.has(file)) sheets.set(file, Object.assign(new Image(), { src: file }));
+  const sheet = sheets.get(file);
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
   // Pas encore chargée : le prochain battement s'en chargera.
   if (!sheet.complete || !sheet.naturalWidth) return;
   // Il respire : légèrement plus bas un battement sur deux.
   const lift = (Math.floor(frame / 4) % 2) * (canvas.height / 48);
-  context.drawImage(sheet, BOSSES[kind].cell * BOSS_CELL, 0, BOSS_CELL, BOSS_CELL, 0, lift, canvas.width, canvas.height);
+  context.drawImage(sheet, cell * BOSS_CELL, 0, BOSS_CELL, BOSS_CELL, 0, lift, canvas.width, canvas.height);
 }
+
+export const drawBoss = (canvas, kind, frame) => drawFoe(canvas, 'monsters.webp', BOSSES[kind].cell, frame);

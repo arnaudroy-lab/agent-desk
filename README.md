@@ -141,7 +141,7 @@ Le bouton 🗺 montre les projets comme des terres : campement, puis village à 
 
 ### Duel pour passer le temps
 
-Le bouton ⚔ lance un duel d’entraînement : le héros le mieux équipé (à défaut, le plus expérimenté) affronte un golem, un gobelin puis un dragon, au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
+Quatre lieux sur la carte, ouverts l’un après l’autre par une victoire : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. Chacun a son décor et ses trois monstres, de plus en plus forts : les deux derniers demandent un bon équipement. Le bouton ⚔ ouvre le lieu le plus haut. Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
 
 ## Codex et Cursor
 

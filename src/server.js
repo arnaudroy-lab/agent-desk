@@ -48,6 +48,13 @@ const FILES = {
   '/shop.js': ['shop.js', 'text/javascript'],
   '/shop-view.js': ['shop-view.js', 'text/javascript'],
   '/gear.js': ['gear.js', 'text/javascript'],
+  '/arenas.js': ['arenas.js', 'text/javascript'],
+  '/arena-forest.webp': ['arena-forest.webp', 'image/webp'],
+  '/arena-crypt.webp': ['arena-crypt.webp', 'image/webp'],
+  '/arena-volcano.webp': ['arena-volcano.webp', 'image/webp'],
+  '/foes-forest.webp': ['foes-forest.webp', 'image/webp'],
+  '/foes-crypt.webp': ['foes-crypt.webp', 'image/webp'],
+  '/foes-volcano.webp': ['foes-volcano.webp', 'image/webp'],
   '/equip.webp': ['equip.webp', 'image/webp'],
   '/report.js': ['report.js', 'text/javascript'],
   '/decos.webp': ['decos.webp', 'image/webp'],
@@ -94,7 +101,7 @@ async function readBody(req, limit = BODY_LIMIT, cut = false) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, equip, gearOf, ownedGear, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, equip, gearOf, ownedGear, victory, cleared, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
   const viewers = new Set();
   const distant = new Map(); // flux d'un téléphone → son identifiant
   const cut = (match) => {
@@ -124,6 +131,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     if (gearOf) view.agents = view.agents.map((agent) => ({ ...agent, gear: gearOf(basename(agent.cwd ?? '') || agent.name) }));
     // Avec le flux : un achat fait ailleurs paraît dans une fiche déjà ouverte.
     if (ownedGear) view.owned = ownedGear();
+    if (cleared) view.cleared = cleared();
     return view;
   };
   const frame = () => `data: ${JSON.stringify({ ...snapshot(), holdSeconds: settings.holdSeconds, levels: settings.levels })}\n\n`;
@@ -224,6 +232,11 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       const ok = buy(body.item);
       if (ok) broadcast();
       return { ok, ...tavern() };
+    },
+    '/api/victory': (body) => {
+      const ok = Boolean(victory?.(body.arena));
+      if (ok) broadcast();
+      return { ok };
     },
     '/api/equip': (body) => {
       if (!equip) return { ok: false };

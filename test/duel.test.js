@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newDuel, playTurn, potionsFor, needsAttention, FOES, HERO_HP, pickChampion, bonusText } from '../public/duel.js';
+import { newDuel, playTurn, potionsFor, needsAttention, FOES, HERO_HP, heroChoices, bonusText } from '../public/duel.js';
 
 const fixed = (value) => () => value;
 const facing = (intent, extra = {}) => ({ ...newDuel(1, fixed(0)), intent, ...extra });
@@ -75,11 +75,16 @@ test('le compagnon soigne chaque tour, sans dépasser le maximum', () => {
   assert.equal(playTurn(armed('rest', { heal: 3 }), 'strike', fixed(0)).hp, HERO_HP);
 });
 
-test('le champion est le mieux équipé, puis le plus expérimenté', () => {
+test('le choix met en tête le dernier héros joué, puis le mieux équipé, puis le plus expérimenté', () => {
   const hero = (id, level, gear) => ({ id, pet: { level }, gear });
-  assert.equal(pickChampion([hero('a', 9), hero('b', 2, { weapon: 'runeblade' })]).id, 'b');
-  assert.equal(pickChampion([hero('a', 2), hero('b', 9)]).id, 'b');
-  assert.equal(pickChampion([]), undefined);
+  const all = [hero('a', 9), hero('b', 2, { weapon: 'runeblade' }), hero('c', 12)];
+  assert.deepEqual(heroChoices(all).map((h) => h.id), ['b', 'c', 'a']);
+  assert.deepEqual(heroChoices(all, 'a').map((h) => h.id), ['a', 'b', 'c']);
+  assert.deepEqual(heroChoices([]), []);
   assert.equal(bonusText({ attack: 3, guard: 1, heal: 0 }), '+3 dégâts · −1 subi');
   assert.equal(bonusText({ attack: 0, guard: 0, heal: 0 }), 'Sans équipement');
+});
+
+test('une session terminée n’est plus proposée comme héros', () => {
+  assert.deepEqual(heroChoices([{ id: 'a', status: 'ended' }, { id: 'b', status: 'idle' }]).map((h) => h.id), ['b']);
 });

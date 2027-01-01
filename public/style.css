@@ -289,7 +289,7 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .world .map-close { position: absolute; top: 8px; right: 8px; margin: 0; }
 .world .extra { position: absolute; left: 10px; bottom: 6px; margin: 0; color: #f4e6c8; font-size: 11px; text-shadow: 0 1px 2px #000; }
 .duel { position: relative; aspect-ratio: 1; background: url(arena.webp) center / cover; color: #f4e6c8; }
-.duel[hidden], .duel .pause[hidden] { display: none; }
+.duel[hidden], .duel .pause[hidden], .duel .field[hidden], .duel .foot[hidden], .duel .swords[hidden], .duel .picker[hidden] { display: none; }
 .duel p { margin: 0; }
 .duel button { margin: 0; }
 .duel-head { position: absolute; top: 3%; left: 4%; right: 4%; display: flex; justify-content: space-between; align-items: center; }
@@ -486,4 +486,20 @@ body[data-remote] :is(#config-open, .hold, button.goto) { display: none !importa
 /* Sous 16 px, Safari sur iPhone zoome sur le champ touché. */
 body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 
-.duel .fighter .worn { display: block; font-size: 11px; color: #f4e6c8; text-shadow: 0 1px 2px #000; }
+.duel .fighter .worn { position: absolute; top: 24.5%; left: 10%; width: 80%; text-align: center; font: 10px/1.4 ui-monospace, Menlo, monospace; color: #f4e6c8; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+
+/* Le choix du héros : il défile, pour qu'aucun ne soit hors d'atteinte. */
+.duel .picker { position: absolute; inset: 11% 4% 4%; display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: auto; border: 2px solid #3a2a1c; border-radius: 10px; background: #17120ee6; }
+.duel .picker ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.duel .picker button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 56px; padding: 4px; border: 2px solid #3a2a1c; border-radius: 6px; background: #12141a; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.duel .picker button.favorite { border-color: #f0953c; }
+.duel .picker canvas { position: static; flex: none; width: 44px; height: 44px; }
+.duel .picker span, .duel .picker strong { position: static; display: block; width: auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel .picker small { display: block; color: #b6bac4; font-size: 10px; white-space: normal; }
+.world .arena { position: absolute; width: 15%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; border: 0; background: none; color: #f4e6c8; cursor: pointer; }
+.world .arena canvas { width: 70%; aspect-ratio: 1; }
+.world .arena strong, .world .arena span { padding: 0 4px; background: #17120ed9; border: 1px solid #f0953c; font: 10px/1.4 ui-monospace, Menlo, monospace; white-space: nowrap; }
+.world .arena span { border-width: 0; color: #f0953c; }
+.world .arena.locked { opacity: 1; cursor: default; }
+.world .arena.locked canvas { filter: grayscale(1) brightness(.85) drop-shadow(0 0 3px #f4e6c8); }
+.world .arena.locked strong { border-color: #6b7080; color: #b6bac4; }

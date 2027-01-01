@@ -8,7 +8,7 @@ export const COOKIE = 'desk_phone';
 
 // Tout ce qui n'est pas ici est refusé au téléphone, y compris les routes à venir.
 export const REMOTE_ACTIONS = new Set(['/api/decide', '/api/message', '/api/stop', '/api/force-stop', '/api/end',
-  '/api/folders', '/api/launch', '/api/seen', '/api/chronicle', '/api/usage', '/api/week', '/api/world', '/api/tavern', '/api/buy', '/api/equip']);
+  '/api/folders', '/api/launch', '/api/seen', '/api/chronicle', '/api/usage', '/api/week', '/api/world', '/api/tavern', '/api/buy', '/api/equip', '/api/victory']);
 
 const cookie = (header = '') => header.split(';').map((p) => p.trim()).find((p) => p.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
 

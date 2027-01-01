@@ -14,6 +14,7 @@ import { createTavern } from './tavern.js';
 import { createDuel } from './duel.js';
 import { createWorld } from './world.js';
 import { bossFor, drawBoss } from './boss.js';
+import { unsentWins } from './arenas.js';
 import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
 import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear } from './gear.js';
 import { createChronicle } from './chronicle.js';
@@ -29,6 +30,8 @@ const tiles = new Map(); // id de session → éléments de la tuile
 const requestNodes = new Map(); // id de demande → formulaire, gardé pour ne pas perdre la saisie
 let agents = [];
 let owned = []; // les objets achetés, tels que le desk les annonce
+let cleared = []; // les lieux de duel déjà gagnés
+const won = new Set(); // gagnés ici, gardés tant que le desk ne les annonce pas
 let view = 'all';
 // La taverne remplace la grille sans toucher au filtre ni à la page.
 let inTavern = false;
@@ -628,6 +631,21 @@ function renderEquip(card, agent) {
   card.equipList.replaceChildren(...(rows.length ? rows : [el('p', null, 'Achète des objets à l’armurerie, dans la boutique de la taverne.', 'muted')]));
 }
 
+// Coupure au dernier coup : la victoire repart au message suivant. Le desk refuse les doublons.
+let sending = false;
+async function sendWins() {
+  if (sending) return;
+  sending = true;
+  for (const arena of unsentWins(won, cleared)) {
+    const { ok } = await post('/api/victory', { arena });
+    if (!ok) break;
+    won.delete(arena);
+  }
+  sending = false;
+}
+// Agents au repos : le flux se tait, il faut aussi réessayer de soi-même.
+setInterval(sendWins, 5000);
+
 function renderBoss(card, agent) {
   const boss = bossFor(agent, Date.now());
   card.fight.box.hidden = !boss;
@@ -1073,6 +1091,8 @@ function listen(url, { onOpen, onError } = {}) {
     const data = JSON.parse(event.data);
     ({ agents } = data);
     owned = data.owned ?? [];
+    cleared = data.cleared ?? [];
+    sendWins();
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
     parties = watchLevels(agents);
@@ -1110,9 +1130,12 @@ async function connect() {
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
-const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id) });
+const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, victory: (arena) => {
+  won.add(arena);
+  sendWins();
+} });
 const shop = createShop({ box: document.getElementById('tavern'), el, button, post });
-const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id) });
+const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
 const newAgent = createNewAgent({
