@@ -1,11 +1,13 @@
 // La carte du monde : chaque projet est une terre, qui grandit avec les quêtes qu'on y réussit.
 import { drawSprite } from './sprite.js';
 import { visible } from './text.js';
-import { ARENAS, isOpen } from './arenas.js';
+import { ARENAS, isOpen, stars } from './arenas.js';
+import { REGIONS, LAND_REGIONS, regionById, neighbor } from './regions.js';
+import { swipeStep, createWheelPager, createClickGuard } from './swipe.js';
 
-// Les clairières de map.webp, en pourcentages. Une terre garde sa place tant que les précédentes restent affichées.
-// Les quatre coins reviennent aux lieux de duel : les terres se serrent au milieu, sans les couvrir.
-export const SPOTS = [[38, 16], [62, 16], [39, 45], [84, 45], [16, 45], [61, 45], [38, 73], [62, 73]].map(([x, y]) => ({ x, y }));
+// Les huit clairières, aux mêmes places dans chaque région libre, en pourcentages.
+// Une terre garde sa place tant que les précédentes restent affichées.
+export const SPOTS = [[23, 23], [64, 19], [43, 43], [79, 48], [20, 56], [56, 66], [81, 76], [30, 79]].map(([x, y]) => ({ x, y }));
 const TIERS = { camp: 'campement', village: 'village', castle: 'château' };
 export const tierOf = (quests) => (quests >= 25 ? 'castle' : quests >= 5 ? 'village' : 'camp');
 
@@ -20,8 +22,9 @@ export function regions(lands, agents) {
     if (!all.some((land) => land.name === name)) all.push({ name, quests: 0, heroes: present.filter((other) => projectOf(other) === name) });
   }
   // Faute de place : les terres habitées d'abord, puis les plus développées.
-  const kept = new Set([...all].sort((a, b) => Number(Boolean(b.heroes.length)) - Number(Boolean(a.heroes.length)) || b.quests - a.quests).slice(0, SPOTS.length));
-  const shown = all.filter((land) => kept.has(land)).map((land, index) => ({ ...land, spot: SPOTS[index] }));
+  const kept = new Set([...all].sort((a, b) => Number(Boolean(b.heroes.length)) - Number(Boolean(a.heroes.length)) || b.quests - a.quests).slice(0, SPOTS.length * LAND_REGIONS.length));
+  const shown = all.filter((land) => kept.has(land))
+    .map((land, index) => ({ ...land, region: LAND_REGIONS[Math.floor(index / SPOTS.length)], spot: SPOTS[index % SPOTS.length] }));
   return { shown, hidden: all.length - shown.length };
 }
 
@@ -37,8 +40,11 @@ function paint(canvas, file, cell) {
   else sheet.addEventListener('load', draw, { once: true });
 }
 
-export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight }) {
-  const playable = (arena) => isOpen(arena.id, cleared()) && agents.some((agent) => agent.status !== 'ended');
+export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight, busy = () => false }) {
+  // Ouvert si l'un des héros présents peut y entrer.
+  const present = () => agents.filter((agent) => agent.status !== 'ended');
+  const opened = (arena) => isOpen(arena.id, cleared(), Math.max(1, ...present().map((agent) => agent.pet?.level ?? 1)));
+  const playable = (arena) => opened(arena) && present().length > 0;
   let lands = [];
   let agents = [];
   let showing = false;
@@ -49,15 +55,14 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   const launch = button(box, '🗺 Carte', 'map-open', () => show(true));
   const map = el('div', box, '', 'world');
   map.hidden = true;
-  // Les lieux de duel, un par coin, dessinés comme des terres.
+  let here = 'village'; // la dernière région vue, tant que la page reste ouverte
+  // Les lieux de duel, au milieu de leur région.
   const duels = ARENAS.map((arena, cell) => {
     const node = button(map, '', 'arena', () => {
       if (!playable(arena)) return;
       show(false);
       fight(arena.id);
     });
-    node.style.left = `${arena.spot.x}%`;
-    node.style.top = `${arena.spot.y}%`;
     const canvas = el('canvas', node);
     canvas.width = canvas.height = LAND_CELL;
     paint(canvas, 'places.webp', cell);
@@ -69,16 +74,79 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   // Ce qui change au fil des victoires : le dessin, lui, reste.
   function signs() {
     for (const { arena, node, info } of duels) {
-      const opened = isOpen(arena.id, cleared());
-      node.classList.toggle('locked', !opened);
+      const unlocked = opened(arena);
+      node.classList.toggle('locked', !unlocked);
       node.disabled = !playable(arena);
-      const text = opened ? `Niv. ${arena.level} ${cleared().includes(arena.id) ? '✓' : '⚔'}` : `🔒 après niv. ${arena.level - 1}`;
+      const text = unlocked ? `${stars(arena)} ${cleared().includes(arena.id) ? '✓' : '⚔'}` : `🔒 héros niv. ${arena.unlock}`;
       info.textContent = text;
       node.setAttribute('aria-label', `${arena.name}, ${text}`);
     }
   }
-  const extra = el('p', map, '', 'extra');
-  button(map, '✕', 'map-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
+  // Les flèches du bord, les points et la croix, cette dernière sous la carte.
+  const ARROWS = [['west', -1, 0, '◀'], ['east', 1, 0, '▶'], ['north', 0, -1, '▲'], ['south', 0, 1, '▼']];
+  const arrows = ARROWS.map(([side, dx, dy, glyph]) => ({ dx, dy, node: button(map, glyph, `arrow ${side}`, () => travel(dx, dy)) }));
+  const foot = el('div', box, '', 'world-foot');
+  foot.hidden = true;
+  const dots = el('div', foot, '', 'minimap');
+  const points = REGIONS.map((region) => {
+    const node = button(dots, region.arena ? '⚔' : '', '', () => go(region.id));
+    node.title = region.name;
+    return { region, node };
+  });
+  const title = el('strong', foot);
+  button(foot, '✕', 'map-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
+
+  function go(id) {
+    if (id === here) return;
+    const from = regionById(here);
+    const to = regionById(id);
+    here = id;
+    update();
+    // La région arrive du côté d'où l'on vient.
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    map.animate?.([{ translate: `${Math.sign(to.col - from.col) * 40}px ${Math.sign(to.row - from.row) * 40}px`, opacity: 0.3 }, { translate: '0', opacity: 1 }], { duration: still ? 1 : 180, easing: 'ease-out' });
+  }
+  const travel = (dx, dy) => go(neighbor(here, dx, dy));
+
+  // Glisser change de région, dans les deux sens, sans ouvrir ce qui était sous le doigt.
+  let pressed = null;
+  const clickGuard = createClickGuard();
+  map.addEventListener('pointerdown', (event) => {
+    pressed = { x: event.clientX, y: event.clientY };
+    clickGuard.swipe(0);
+  });
+  addEventListener('pointerup', (event) => {
+    if (!pressed) return;
+    const dx = event.clientX - pressed.x;
+    const dy = event.clientY - pressed.y;
+    pressed = null;
+    const across = swipeStep(dx, dy);
+    const down = swipeStep(dy, dx);
+    clickGuard.swipe(across || down);
+    if (across || down) travel(across, down);
+  });
+  addEventListener('pointercancel', () => (pressed = null));
+  map.addEventListener('click', (event) => {
+    if (!clickGuard.swallows(event)) return;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
+  // Un seul verrou pour les deux sens : un geste qui tourne en route ne saute qu'une région.
+  const wheel = createWheelPager();
+  map.addEventListener('wheel', (event) => {
+    if (event.ctrlKey) return; // pincer pour zoomer
+    event.preventDefault();
+    const across = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    const step = wheel(across ? event.deltaX : event.deltaY, 0);
+    if (step) travel(across ? step : 0, across ? 0 : step);
+  }, { passive: false });
+  addEventListener('keydown', (event) => {
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    // Une fiche ou un tiroir par-dessus la carte garde les flèches ; avec Cmd ou Ctrl, elles sont au navigateur.
+    if (!way || !showing || box.hidden || busy() || event.metaKey || event.ctrlKey || event.altKey || event.target.closest?.('input, textarea, select')) return;
+    event.preventDefault();
+    travel(...way);
+  });
 
   async function load() {
     const answer = await post('/api/world', {});
@@ -88,7 +156,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
 
   function show(on) {
     showing = on;
-    map.hidden = !on;
+    map.hidden = foot.hidden = !on;
     box.classList.toggle('mapping', on);
     if (!on) return;
     update();
@@ -98,13 +166,33 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   function update() {
     signs();
     const { shown, hidden } = regions(lands, agents);
-    extra.textContent = hidden ? `+ ${hidden} terre${hidden > 1 ? 's' : ''} hors de la carte` : '';
+    const region = regionById(here);
+    map.style.backgroundImage = `url(${region.background})`;
+    // Dit sous la carte : posé dessus, le compte recouvrait une terre.
+    title.textContent = hidden ? `${region.name} · +${hidden} terre${hidden > 1 ? 's' : ''} hors de la carte` : region.name;
+    for (const { arena, node } of duels) node.hidden = arena.id !== region.arena;
+    const focused = arrows.find(({ node }) => node === document.activeElement);
+    for (const { dx, dy, node } of arrows) {
+      const next = neighbor(here, dx, dy);
+      node.hidden = next === here;
+      node.title = regionById(next).name;
+      node.setAttribute('aria-label', `Aller : ${node.title}`);
+    }
+    // Au bord du monde la flèche s'efface : le clavier passe à la croix plutôt que de se perdre.
+    if (focused?.node.hidden) foot.querySelector('.map-close').focus();
+    for (const point of points) {
+      const inhabited = shown.some((land) => land.region === point.region.id && land.heroes.some((hero) => ['working', 'waiting', 'stopping'].includes(hero.status)));
+      point.node.classList.toggle('busy', inhabited);
+      point.node.setAttribute('aria-current', String(point.region.id === here));
+      point.node.setAttribute('aria-label', `${point.region.name}${inhabited ? ', des héros y travaillent' : ''}`);
+    }
+    const lying = shown.filter((land) => land.region === here);
     // Reconstruit seulement quand la carte change : un clic en cours n'est pas perdu.
-    const next = JSON.stringify(shown.map((land) => [land.name, land.quests, land.heroes.map((hero) => [hero.id, hero.status, hero.pet?.stage])]));
+    const next = here + JSON.stringify(lying.map((land) => [land.name, land.quests, land.heroes.map((hero) => [hero.id, hero.status, hero.pet?.stage])]));
     if (next === signature) return;
     signature = next;
     heroes = [];
-    places.replaceChildren(...shown.map((land) => {
+    places.replaceChildren(...lying.map((land) => {
       const node = el('div', null, '', 'land');
       node.style.left = `${land.spot.x}%`;
       node.style.top = `${land.spot.y}%`;

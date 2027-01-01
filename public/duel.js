@@ -2,7 +2,7 @@
 // n'est pas enregistré : le desk récompense le travail des agents, pas le temps passé à jouer.
 import { drawSprite } from './sprite.js';
 import { drawFoe } from './boss.js';
-import { ARENAS, arenaById } from './arenas.js';
+import { ARENAS, arenaById, isOpen, stars } from './arenas.js';
 import { bagOf } from './loot.js';
 import { gearBonus } from './gear.js';
 import { visible } from './text.js';
@@ -21,10 +21,20 @@ const nextIntent = (random) => {
 };
 
 // Le niveau gagné par l'agent compte au combat, avec un plafond : l'équipement doit rester utile.
-export const levelBonus = (level = 1) => ({ hp: HERO_HP + Math.min(30, 2 * (level - 1)), attack: Math.min(2, Math.floor(level / 8)) });
+export const levelBonus = (level = 1) => ({ hp: HERO_HP + Math.min(30, 2 * (level - 1)) + Math.min(20, Math.max(0, level - 16)), attack: Math.min(2, Math.floor(level / 8)) });
+
+// Les techniques gagnées en montant, chacune une fois par combat.
+export const SKILLS = [
+  { id: 'power', level: 5, name: 'Coup puissant' },
+  { id: 'breath', level: 10, name: 'Second souffle' },
+  { id: 'riposte', level: 20, name: 'Riposte' },
+];
+export const skillsFor = (level = 1) => SKILLS.filter((skill) => level >= skill.level);
+// La riposte ne répond qu'à un grand coup annoncé.
+const usable = (state, id) => skillsFor(state.level).some((skill) => skill.id === id) && !state.used.includes(id) && (id !== 'riposte' || state.intent === 'heavy');
 
 export const newDuel = (potions, random = Math.random, bonus = gearBonus(), foes = FOES, level = 1) => ({
-  bonus, foes, hp: levelBonus(level).hp, maxHp: levelBonus(level).hp, strength: levelBonus(level).attack, level, potions, foe: 0, foeHp: foes[0].hp, intent: nextIntent(random), over: null, log: `${capital(foes[0].the)} s’avance.`,
+  bonus, foes, hp: levelBonus(level).hp, maxHp: levelBonus(level).hp, strength: levelBonus(level).attack, level, potions, used: [], foe: 0, foeHp: foes[0].hp, intent: nextIntent(random), over: null, log: `${capital(foes[0].the)} s’avance.`,
 });
 
 export const potionsFor = (bag) => Math.min(3, 1 + bag.filter((item) => item.rarity !== 'common').length);
@@ -50,16 +60,28 @@ export const needsAttention = (agents) => agents.find((agent) => agent.requests.
 
 export function playTurn(state, action, random = Math.random) {
   if (state.over || (action === 'potion' && !state.potions)) return state;
+  const skill = SKILLS.some((entry) => entry.id === action);
+  if (skill && !usable(state, action)) return state;
   const foe = state.foes[state.foe];
   const next = { ...state };
   // Ce qui vient de se passer : l'écran en tire ses effets.
   const fx = (next.fx = { action, dealt: 0, taken: 0, healed: 0, killed: false });
   let damage = state.intent === 'rest' ? 0 : foe.hit * (state.intent === 'heavy' ? 3 : 1);
-  if (action === 'strike') {
-    const dealt = 6 + state.strength + state.bonus.attack + Math.floor(random() * 3);
+  if (skill) next.used = [...state.used, action];
+  if (action === 'strike' || action === 'power') {
+    const dealt = (6 + state.strength + state.bonus.attack + Math.floor(random() * 3)) * (action === 'power' ? 2 : 1);
     next.foeHp -= dealt;
     fx.dealt = dealt;
-    next.log = `Tu frappes : ${dealt}.`;
+    next.log = action === 'power' ? `Coup puissant : ${dealt}.` : `Tu frappes : ${dealt}.`;
+  } else if (action === 'breath') {
+    next.hp = Math.min(state.maxHp, next.hp + Math.round(state.maxHp / 2));
+    fx.healed = next.hp - state.hp;
+    next.log = 'Tu reprends ton souffle.';
+  } else if (action === 'riposte') {
+    next.foeHp -= damage;
+    fx.dealt = damage;
+    next.log = `Riposte : le coup se retourne, ${damage}.`;
+    damage = 0;
   } else if (action === 'potion') {
     next.potions--;
     next.hp = Math.min(state.maxHp, next.hp + HEAL);
@@ -118,7 +140,7 @@ function burst(el, parent, className, content, delay) {
   animation.onfinish = () => node.remove();
 }
 
-export function createDuel({ box, el, button, spriteOptions, open, victory }) {
+export function createDuel({ box, el, button, spriteOptions, open, victory, cleared = () => [] }) {
   let state = null;
   let arenaNow = ARENAS[0]; // le lieu du duel en cours
   let target = ARENAS[0]; // le lieu visé pendant le choix du héros
@@ -180,6 +202,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
   const strike = choice('strike', 'Frapper');
   const parry = choice('parry', 'Parer');
   const potion = choice('potion', 'Potion');
+  const skills = SKILLS.map((skill) => ({ ...skill, node: choice(skill.id, skill.name) }));
   const again = button(actions, 'Rejouer', 'again', () => {
     state = null;
     pick(arenaNow);
@@ -211,13 +234,13 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
     const heroSide = hero.canvas.parentNode;
     const foeSide = foe.canvas.parentNode;
     if (fx.dealt) {
-      clash(0, fx.action === 'parry' ? 1.3 : 1);
+      clash(0, fx.action === 'strike' ? 1 : 1.3);
       lunge(hero.canvas, 1);
       burst(el, foeSide, 'spark', '✦', 140);
       burst(el, foeSide, 'number', `-${fx.dealt}`, 150);
       if (!fx.killed) flinch(foe.canvas, 1, 140);
     }
-    if (fx.action === 'parry') burst(el, heroSide, 'shield', '🛡', fx.dealt ? 0 : REPLY_MS);
+    if (fx.action === 'parry' || fx.action === 'riposte') burst(el, heroSide, 'shield', '🛡', fx.dealt ? 0 : REPLY_MS);
     if (fx.healed) {
       move(hero.canvas, [{ filter: 'none' }, { filter: 'drop-shadow(0 0 14px #5dff8f) brightness(1.5)', offset: 0.5 }, { filter: 'none' }], { duration: 600 });
       // Le soin du compagnon vient après la riposte du monstre.
@@ -268,7 +291,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
   function fight(id) {
     // Relu au clic : son butin a pu grandir pendant le choix.
     const agent = agents.find((other) => other.id === id);
-    if (!agent || needsAttention(agents)) return;
+    if (!agent || needsAttention(agents) || !isOpen(target.id, cleared(), agent.pet?.level ?? 1)) return;
     arenaNow = target;
     champion = { id: agent.id, name: visible(agent.name), options: spriteOptions(agent) };
     last = agent.id;
@@ -282,7 +305,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
   // Reconstruit seulement quand la liste change : un clic en cours n'est pas perdu.
   function list() {
     const choices = heroChoices(agents, last);
-    const next = JSON.stringify(choices.map((agent) => [agent.id, agent.name, agent.pet?.level, agent.gear]));
+    const next = JSON.stringify([target.id, cleared(), choices.map((agent) => [agent.id, agent.name, agent.pet?.level, agent.gear])]);
     if (next === listed) return;
     listed = next;
     heroes = [];
@@ -294,7 +317,9 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
       const words = el('span', choice);
       el('strong', words, visible(agent.name));
       const level = agent.pet?.level ?? 1;
-      el('small', words, `${heroText(level, gearBonus(agent.gear))} · ${levelBonus(level).hp} PV`);
+      choice.disabled = !isOpen(target.id, cleared(), level);
+      const known = skillsFor(level).map((skill) => skill.name).join(', ');
+      el('small', words, choice.disabled ? `Niv. ${level} · niveau ${target.unlock} requis` : `${heroText(level, gearBonus(agent.gear))} · ${levelBonus(level).hp} PV${known ? ` · ${known}` : ''}`);
       heroes.push({ canvas, agent });
       return row;
     }));
@@ -312,7 +337,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
   function update() {
     const place = choosing ? target : arenaNow;
     arena.style.backgroundImage = `url(${place.background})`;
-    title.textContent = `${place.name} · niv. ${place.level}`;
+    title.textContent = `${place.name} · ${stars(place)}`;
     picker.hidden = !choosing;
     for (const node of [field, swords, foot]) node.hidden = choosing;
     const waiting = needsAttention(agents);
@@ -346,6 +371,11 @@ export function createDuel({ box, el, button, spriteOptions, open, victory }) {
     for (const node of [strike, parry, potion]) node.hidden = Boolean(state.over);
     potion.textContent = `Potion (${state.potions})`;
     potion.disabled = !state.potions;
+    for (const { id, level, name, node } of skills) {
+      node.hidden = Boolean(state.over) || state.level < level;
+      node.textContent = state.used.includes(id) ? `${name} ✓` : name;
+      node.disabled = !usable(state, id);
+    }
     again.hidden = !state.over;
     draw();
   }

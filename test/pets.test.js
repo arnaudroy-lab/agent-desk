@@ -51,3 +51,10 @@ test('un fichier illisible est mis de côté, pas écrasé', async () => {
   createPetStore({ path });
   assert.ok(readdirSync(dirname(path)).some((f) => f.startsWith('pets.json.illisible')));
 });
+
+test('un héros assez haut en niveau fait compter une victoire sans les précédentes', () => {
+  const store = createPetStore({ path: temp() });
+  assert.equal(store.clear('volcano'), false);
+  store.update('s1', 1e12);
+  assert.equal(store.clear('volcano'), true);
+});

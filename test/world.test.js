@@ -34,10 +34,12 @@ test('la carte place les terres connues puis les nouvelles, avec leurs héros pr
   assert.deepEqual([map.shown[0].spot, map.hidden], [SPOTS[0], 0]);
 });
 
-test('au-delà de la place, les terres habitées passent avant les autres', () => {
-  const lands = Array.from({ length: 12 }, (_, i) => ({ name: `p${i}`, quests: i }));
-  const map = regions(lands, [{ id: '1', cwd: '/x/p0', status: 'idle' }]);
-  assert.equal(map.shown.length, SPOTS.length);
-  assert.equal(map.hidden, 12 - SPOTS.length);
-  assert.equal(map.shown[0].name, 'p0');
+test('les terres remplissent le village, puis les plaines, le lac, le désert et les montagnes', () => {
+  const lands = Array.from({ length: 45 }, (_, i) => ({ name: `p${i}`, quests: 100 - i }));
+  const map = regions(lands, [{ id: '1', cwd: '/x/p44', status: 'idle' }]);
+  assert.deepEqual([map.shown.length, map.hidden], [40, 5]);
+  assert.deepEqual([0, 7, 8, 16, 24, 32].map((i) => map.shown[i].region), ['village', 'village', 'plains', 'lake', 'desert', 'mountains']);
+  assert.deepEqual(map.shown[8].spot, SPOTS[0]);
+  // La terre habitée reste affichée même sans quête de plus que les autres.
+  assert.ok(map.shown.some((land) => land.name === 'p44'));
 });

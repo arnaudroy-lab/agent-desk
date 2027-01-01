@@ -16,7 +16,7 @@ import { createWorld } from './world.js';
 import { bossFor, drawBoss } from './boss.js';
 import { unsentWins } from './arenas.js';
 import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
-import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear } from './gear.js';
+import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear, projectOf } from './gear.js';
 import { createChronicle } from './chronicle.js';
 
 const tilesBox = document.getElementById('tiles');
@@ -610,7 +610,7 @@ function renderEquip(card, agent) {
   // Reconstruit seulement quand le contenu change : un clic en cours n'est pas perdu.
   if (signature === card.equipSignature) return;
   card.equipSignature = signature;
-  const project = agent.cwd.split('/').filter(Boolean).pop() ?? agent.name;
+  const project = projectOf(agent);
   const rows = SLOTS.map((slot) => {
     const items = GEAR.filter((item) => item.slot === slot && owned.includes(item.id));
     if (!items.length) return null;
@@ -1018,7 +1018,7 @@ function render() {
   tellTavern(inTavern);
   duel.render(agents);
   world.render(agents);
-  shop.render();
+  shop.render(agents);
   document.getElementById('tavern-open').setAttribute('aria-pressed', String(inTavern));
 
   const waits = (a) => a.requests.length > 0 || a.status === 'waiting';
@@ -1130,12 +1130,12 @@ async function connect() {
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
-const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), victory: (arena) => {
+const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, victory: (arena) => {
   won.add(arena);
   sendWins();
 } });
 const shop = createShop({ box: document.getElementById('tavern'), el, button, post });
-const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start });
+const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start, busy: () => Boolean(selected) || team.opened || chronicle.opened || newAgent.opened || !configBox.hidden });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
 const newAgent = createNewAgent({

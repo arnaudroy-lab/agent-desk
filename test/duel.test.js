@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newDuel, levelBonus, playTurn, potionsFor, needsAttention, FOES, HERO_HP, heroChoices, bonusText } from '../public/duel.js';
+import { newDuel, levelBonus, playTurn, skillsFor, potionsFor, needsAttention, FOES, HERO_HP, heroChoices, bonusText } from '../public/duel.js';
 
 const fixed = (value) => () => value;
 const facing = (intent, extra = {}) => ({ ...newDuel(1, fixed(0)), intent, ...extra });
@@ -93,9 +93,38 @@ test('le niveau du héros donne des points de vie et des dégâts', () => {
   assert.deepEqual(levelBonus(1), { hp: 30, attack: 0 });
   assert.deepEqual(levelBonus(undefined), { hp: 30, attack: 0 });
   assert.deepEqual(levelBonus(9), { hp: 46, attack: 1 });
-  assert.deepEqual(levelBonus(40), { hp: 60, attack: 2 });
+  assert.deepEqual(levelBonus(16), { hp: 60, attack: 2 });
+  // Après le niveau 16, un PV par niveau, vingt au plus.
+  assert.deepEqual([levelBonus(26).hp, levelBonus(36).hp, levelBonus(90).hp], [70, 80, 80]);
   const duel = newDuel(1, () => 0, undefined, undefined, 9);
   assert.deepEqual([duel.hp, duel.maxHp, duel.strength], [46, 46, 1]);
   assert.equal(playTurn(duel, 'strike', () => 0).fx.dealt, 7);
   assert.equal(playTurn({ ...duel, hp: 40 }, 'potion', () => 0).fx.healed, 6);
+});
+
+const veteran = (intent, level, extra = {}) => ({ ...newDuel(1, fixed(0), undefined, undefined, level), intent, ...extra });
+
+test('les techniques viennent aux niveaux 5, 10 et 20', () => {
+  assert.deepEqual([1, 5, 10, 20].map((level) => skillsFor(level).map((s) => s.id)), [[], ['power'], ['power', 'breath'], ['power', 'breath', 'riposte']]);
+  const young = veteran('hit', 4);
+  assert.equal(playTurn(young, 'power', fixed(0)), young);
+});
+
+test('le coup puissant double les dégâts, une seule fois, et le monstre répond', () => {
+  const after = playTurn(veteran('hit', 5), 'power', fixed(0));
+  assert.deepEqual([after.fx.dealt, after.fx.taken, after.used], [12, FOES[0].hit, ['power']]);
+  assert.equal(playTurn(after, 'power', fixed(0)), after);
+});
+
+test('le second souffle rend la moitié des PV sans dépasser le maximum', () => {
+  const low = veteran('rest', 10, { hp: 5 });
+  assert.equal(playTurn(low, 'breath', fixed(0)).hp, 5 + Math.round(low.maxHp / 2));
+  assert.equal(playTurn({ ...low, hp: low.maxHp - 1 }, 'breath', fixed(0)).hp, low.maxHp);
+});
+
+test('la riposte ne part que sur un grand coup, qu’elle renvoie', () => {
+  const calm = veteran('hit', 20);
+  assert.equal(playTurn(calm, 'riposte', fixed(0)), calm);
+  const after = playTurn(veteran('heavy', 20, { foeHp: 99 }), 'riposte', fixed(0));
+  assert.deepEqual([after.fx.dealt, after.fx.taken, after.foeHp], [FOES[0].hit * 3, 0, 99 - FOES[0].hit * 3]);
 });

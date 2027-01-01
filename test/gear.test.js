@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GEAR, SLOTS, gearBonus, bossesOf } from '../public/gear.js';
+import { GEAR, SLOTS, gearBonus, bossesOf, projectOf, wearerOf } from '../public/gear.js';
 
 const quest = (minutes, more = {}) => ({ title: 'q', project: 'p', startedAt: 0, endedAt: minutes * 60000, done: true, actions: 1, failures: 0, team: 0, ...more });
 
@@ -15,4 +15,11 @@ test('ce que porte un héros s’additionne par emplacement', () => {
 
 test('seules les quêtes réussies au butin rare ou légendaire comptent comme boss', () => {
   assert.equal(bossesOf([quest(1), quest(5), quest(20), quest(20, { done: false })]), 2);
+});
+
+test('un héros est désigné par son projet, et l’objet dit qui le porte', () => {
+  assert.equal(projectOf({ cwd: '/Users/x/mon-projet/', name: 'n' }), 'mon-projet');
+  assert.equal(projectOf({ cwd: '/', name: 'racine' }), 'racine');
+  const gear = { alpha: { weapon: 'axe' }, beta: { shield: 'aegis' } };
+  assert.deepEqual([wearerOf(gear, 'axe'), wearerOf(gear, 'aegis'), wearerOf(gear, 'owl'), wearerOf(undefined, 'axe')], ['alpha', 'beta', null, null]);
 });

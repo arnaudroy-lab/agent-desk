@@ -125,7 +125,7 @@ Chaque jour a sa **quête du jour** (par exemple trois quêtes réussies sur un 
 
 ### Armurerie
 
-Le second onglet de la boutique vend de quoi équiper les héros. Un objet se porte depuis la fiche d’un agent (section **Équipement**), se voit autour de son héros et compte en duel.
+Le second onglet de la boutique vend de quoi équiper les héros. Après un achat, la boutique demande pour quel héros ; chaque objet dit ensuite qui le porte, avec « Changer » et « Reprendre ». Il reste au projet, se change aussi depuis la fiche d’un agent (section **Équipement**), se voit autour de son héros et compte en duel.
 
 | Emplacement | Objets et prix en pièces | En duel |
 |---|---|---|
@@ -137,11 +137,11 @@ Le deuxième objet de chaque ligne demande 3 boss vaincus, le troisième 10 (une
 
 ### Carte du monde
 
-Le bouton 🗺 montre les projets comme des terres : campement, puis village à 5 quêtes réussies, puis château à 25. Les héros au travail se tiennent sur la leur, et un clic ouvre leur fiche. La carte compte huit terres au plus : au-delà, celles où travaille un héros passent d’abord.
+Le bouton 🗺 montre les projets comme des terres : campement, puis village à 5 quêtes réussies, puis château à 25. Les héros au travail se tiennent sur la leur, et un clic ouvre leur fiche. Le monde compte neuf régions : on passe à la voisine en glissant, avec les flèches ou sur la petite grille sous la carte. Les projets s’installent au Village, puis dans les Plaines, au Lac, au Désert et dans les Montagnes, huit par région, quarante en tout ; au-delà, ceux où travaille un héros passent d’abord.
 
 ### Duel pour passer le temps
 
-Quatre lieux, aux quatre coins de la carte, ouverts l’un après l’autre par une victoire : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. Chacun a son décor et ses trois monstres, de plus en plus forts : les deux derniers demandent un bon équipement. Toucher un lieu où un duel est en cours le reprend. Le niveau du héros compte : +2 PV par niveau (60 au plus) et +1 dégât aux niveaux 8 et 16. Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
+Quatre lieux, chacun au milieu de sa région : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. On entre avec un héros du niveau requis (1, 5, 10 ou 20), ou après avoir gagné le lieu précédent. Chacun a son décor et ses trois monstres, de plus en plus forts : au niveau d’entrée, mieux vaut être équipé. Toucher un lieu où un duel est en cours le reprend. Le niveau compte en combat : +2 PV par niveau jusqu’au 16, puis +1 jusqu’au 36, +1 dégât aux niveaux 8 et 16, et des techniques, une fois chacune par combat : **coup puissant** (niveau 5, dégâts doublés), **second souffle** (niveau 10, rend la moitié des PV), **riposte** (niveau 20, renvoie le grand coup). Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
 
 ## Codex et Cursor
 

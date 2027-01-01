@@ -110,6 +110,8 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   const bosses = () => [...pets.values()].reduce((sum, entry) => sum + (entry.bosses ?? bossesOf(entry.quests ?? [])), 0);
   // Rangé par projet : une session se ferme, son héros garderait sinon ses armes avec elle.
   const gearOf = (project) => (Object.hasOwn(tavern.gear, project) ? { ...tavern.gear[project] } : {});
+  // Le plus haut niveau des héros : le desk juge lui-même si un lieu leur est ouvert.
+  const bestLevel = () => [...pets.values()].reduce((best, entry) => Math.max(best, progressFor(entry.tokens, levels(entry.tool ?? 'claude')).level), 1);
 
   return {
     update(id, tokens, tool = 'claude', project) {
@@ -234,9 +236,9 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
     owned: () => [...tavern.owned],
     cleared: () => [...tavern.cleared],
 
-    // Les lieux se gagnent dans l'ordre : le desk n'en saute aucun.
+    // Un lieu ne compte que s'il était ouvert : par la victoire d'avant ou par le niveau d'un héros.
     clear(id) {
-      if (!isOpen(id, tavern.cleared) || tavern.cleared.includes(id)) return false;
+      if (!isOpen(id, tavern.cleared, bestLevel()) || tavern.cleared.includes(id)) return false;
       tavern.cleared.push(id);
       dirty = true;
       return true;

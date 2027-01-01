@@ -274,7 +274,7 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 #tavern > div { order: -1; }
 /* Le duel ou la carte prend la place de la salle. */
 #tavern.dueling .room, #tavern.mapping .room, #tavern.dueling > button, #tavern.mapping > button { display: none; }
-.world { position: relative; aspect-ratio: 1; background: url(map.webp) center / cover; }
+.world { position: relative; aspect-ratio: 1; background: #17120e center / cover; touch-action: none; user-select: none; }
 .world[hidden] { display: none; }
 /* Le dessin du lieu se pose au centre de la clairière, le nom et les héros dessous. */
 .world .land { position: absolute; width: 22%; translate: -50% -42%; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
@@ -285,8 +285,6 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .world .party button { width: 34%; min-width: 26px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .world .party canvas { display: block; width: 100%; aspect-ratio: 1; }
 .world .party b { padding: 0 3px; background: #17120ed9; color: #f4e6c8; font: 700 9px ui-monospace, Menlo, monospace; }
-.world .map-close { position: absolute; top: 6px; left: 50%; translate: -50% 0; margin: 0; }
-.world .extra { position: absolute; left: 30%; right: 30%; bottom: 4px; text-align: center; margin: 0; color: #f4e6c8; font-size: 11px; text-shadow: 0 1px 2px #000; }
 .duel { position: relative; aspect-ratio: 1; background: url(arena.webp) center / cover; color: #f4e6c8; }
 .duel[hidden], .duel .pause[hidden], .duel .field[hidden], .duel .foot[hidden], .duel .swords[hidden], .duel .picker[hidden] { display: none; }
 .duel p { margin: 0; }
@@ -307,7 +305,8 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 .duel .foot { position: absolute; left: 4%; right: 4%; bottom: 3%; display: flex; flex-direction: column; gap: 4px; padding: 7px; border: 2px solid #3a2a1c; border-radius: 10px; background: #17120ee6; }
 .duel .intent { font-weight: 700; text-align: center; font-size: 13px; }
 .duel .muted { text-align: center; font-size: 11px; }
-.duel .moves { display: flex; justify-content: center; gap: 8px; }
+.duel .moves { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.duel .picker button:disabled { opacity: .55; cursor: default; }
 /* Les effets : chiffres, éclats et bouclier, posés sur le combattant touché. */
 .duel .fx { position: absolute; z-index: 1; left: 20%; width: 60%; bottom: 45%; text-align: center; font: 800 26px/1 ui-monospace, Menlo, monospace; color: #ffe27a; text-shadow: 0 2px 0 #17120e, 2px 0 0 #17120e, -2px 0 0 #17120e, 0 -2px 0 #17120e; }
 .duel .fx.hurt { color: #ff6b6f; }
@@ -396,7 +395,6 @@ header .hold select { padding: 5px 2px; }
 .shop .wares { list-style: none; margin: 0 0 10px; padding: 0; }
 .shop .wares li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #3a2a1c; }
 .shop .wares button { margin: 0; min-width: 76px; }
-.shop .shop-close { position: absolute; top: 8px; right: 8px; margin: 0; }
 .room .deco { position: absolute; z-index: 1; translate: -50% -50%; aspect-ratio: 1; filter: drop-shadow(0 2px 2px #000a); pointer-events: none; }
 
 /* La chronique chiffrée : des barres alignées et l'image du bilan à la largeur du tiroir. */
@@ -419,7 +417,21 @@ header .hold select { padding: 5px 2px; }
 /* Hors de portée : le contour seul, mais à pleine opacité pour que le prix reste lisible. */
 .shop button:disabled { opacity: 1; background: transparent; border-color: #6b7080; color: #b6bac4; }
 .shop button.owned:disabled { border-color: #3fbf6f; color: #6dffa0; }
-.shop .shop-close { width: 44px; padding: 0; font-size: 16px; }
+/* Les croix sous la carte et sous la boutique : le même bouton. */
+#tavern > .world-foot, #tavern > .shop-foot { order: 0; display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; border-radius: 0; overflow: visible; }
+#tavern > .world-foot[hidden], #tavern > .shop-foot[hidden] { display: none; }
+.world-foot .map-close, .shop-foot .shop-close { width: 44px; min-height: 36px; margin: 0; padding: 0; border-radius: 3px; border: 1px solid #e8e6df; background: #e8e6df; color: #0b0c0f; font: 700 16px ui-monospace, "SF Mono", Menlo, monospace; cursor: pointer; }
+/* En paysage la carte prend tout l'écran et retient le doigt : le bas reste à portée. */
+#tavern > .world-foot { position: sticky; bottom: 0; z-index: 2; background: #0d1017; }
+.world-foot .map-close, .world-foot .minimap { flex: none; }
+.world-foot .map-close { margin-left: auto; }
+.world-foot strong { min-width: 0; margin-right: auto; font: 700 13px ui-monospace, Menlo, monospace; }
+/* 43 px de haut : le popup du Mac ne réserve qu'une rangée de boutons sous le cadre. */
+.minimap { display: grid; grid-template-columns: repeat(3, 13px); grid-auto-rows: 13px; gap: 2px; margin-right: 4px; }
+.minimap button { width: 13px; height: 13px; margin: 0; padding: 0; border: 1px solid #6b7080; border-radius: 2px; background: #12141a; color: #f4e6c8; font-size: 8px; line-height: 1; cursor: pointer; }
+.minimap button.busy { border-color: #f0953c; background: #6a3a12; }
+.minimap button.busy[aria-current="true"] { box-shadow: 0 0 0 1px #f0953c; }
+.minimap button[aria-current="true"] { border-color: #e8e6df; background: #e8e6df; color: #0b0c0f; }
 
 /* L'équipement autour du héros : arme et bouclier à ses côtés, compagnon à ses pieds. */
 .head .aura { position: relative; }
@@ -437,6 +449,8 @@ header .hold select { padding: 5px 2px; }
 .shop .tabs button { margin: 0; padding: 0 10px; }
 .shop .tabs button[aria-pressed="false"] { background: transparent; color: #e8e6df; }
 .shop .wares small { display: block; color: #b6bac4; font-size: 11px; }
+.shop .wares li.givers { flex-wrap: wrap; justify-content: flex-start; padding: 8px 0; }
+.shop .wares li.givers > span { flex: 1 0 100%; color: #f0953c; }
 
 /* « Aller au projet » : le même dessin que les boutons du bas de la fiche. */
 #panel .goto { margin: 2px 0 0; min-height: 32px; padding: 0 12px; border: 1px solid #454954; border-radius: 3px; background: transparent; font: 700 11px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
@@ -495,10 +509,20 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 .duel .picker canvas { position: static; flex: none; width: 44px; height: 44px; }
 .duel .picker span, .duel .picker strong { position: static; display: block; width: auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .duel .picker small { display: block; color: #b6bac4; font-size: 10px; white-space: normal; }
-.world .arena { position: absolute; width: 23%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
-.world .arena canvas { width: 88%; aspect-ratio: 1; margin-bottom: -8%; }
-.world .arena strong, .world .arena span { position: relative; max-width: 100%; padding: 0 4px; background: #17120ed9; color: #f4e6c8; font: 700 clamp(9px, 1.3vw, 10px)/1.4 ui-monospace, Menlo, monospace; text-align: center; }
+
+/* L'arène tient le milieu de sa région. */
+.world .arena { position: absolute; left: 50%; top: 50%; width: 46%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.world .arena[hidden], .world .arrow[hidden] { display: none; }
+.world .arena canvas { width: 100%; aspect-ratio: 1; margin-bottom: -8%; }
+.world .arena strong, .world .arena span { position: relative; padding: 1px 8px; background: #17120ed9; color: #f4e6c8; font: 700 13px/1.4 ui-monospace, Menlo, monospace; text-align: center; }
 .world .arena span { color: #f0953c; font-weight: 400; }
 .world .arena.locked { opacity: 1; cursor: default; }
 .world .arena.locked canvas { filter: grayscale(.85) brightness(.75); }
 .world .arena.locked strong, .world .arena.locked span { color: #b6bac4; }
+.world .arrow { position: absolute; z-index: 1; width: 22px; height: 40px; margin: 0; padding: 0; border: 1px solid #f0953c; border-radius: 4px; background: #17120ecc; color: #f4e6c8; font-size: 11px; cursor: pointer; }
+.world .arrow.west, .world .arrow.east { top: 50%; translate: 0 -50%; }
+.world .arrow.west { left: 2px; }
+.world .arrow.east { right: 2px; }
+.world .arrow.north, .world .arrow.south { left: 50%; translate: -50% 0; width: 40px; height: 22px; }
+.world .arrow.north { top: 2px; }
+.world .arrow.south { bottom: 2px; }

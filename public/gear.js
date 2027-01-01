@@ -19,6 +19,10 @@ export const GEAR = [
 
 export const gearById = (id) => GEAR.find((item) => item.id === id);
 
+// L'équipement suit le dossier du projet, pas la session : c'est lui qui désigne le héros.
+export const projectOf = (agent) => agent.cwd.split('/').filter(Boolean).pop() ?? agent.name;
+export const wearerOf = (gear = {}, id) => Object.keys(gear).find((project) => Object.values(gear[project]).includes(id)) ?? null;
+
 // Un boss vaincu, c'est une quête réussie dont le butin est au moins rare.
 export const bossesOf = (quests) => quests.filter((quest) => quest.done && (lootFor(quest)?.rarity ?? 'common') !== 'common').length;
 
