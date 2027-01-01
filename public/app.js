@@ -87,6 +87,8 @@ function requestView(request) {
   const box = el('section', null, '', 'request');
   const controls = [];
   const error = el('p', null, '', 'error');
+  // Les boutons forment une rangée à part, qui reste en vue même sur une longue demande.
+  const row = el('div', null, '', 'answer');
 
   async function decide(decision) {
     controls.forEach((c) => (c.disabled = true));
@@ -96,7 +98,7 @@ function requestView(request) {
     error.textContent = 'Décision non prise en compte : la demande a peut-être déjà été traitée.';
   }
 
-  const passButton = () => controls.push(button(box, `Répondre dans ${appOf(agents.find((a) => a.requests.some((r) => r.id === request.id)))}`, '', () => decide({ type: 'pass' })));
+  const passButton = () => controls.push(button(row, `Répondre dans ${appOf(agents.find((a) => a.requests.some((r) => r.id === request.id)))}`, '', () => decide({ type: 'pass' })));
 
   // Fin de tour retenue : la réponse se tape dans le champ du bas, ici on peut seulement le libérer.
   if (request.kind === 'reply') {
@@ -114,10 +116,10 @@ function requestView(request) {
         controls.forEach((c) => (c.disabled = false));
         error.textContent = 'Réponse non envoyée : la demande a peut-être déjà été traitée.';
       };
-      for (const word of ['Oui', 'Non']) controls.push(button(box, word, '', () => answer(word)));
+      for (const word of ['Oui', 'Non']) controls.push(button(row, word, '', () => answer(word)));
     }
-    controls.push(button(box, 'Arrêter maintenant', '', () => decide({ type: 'pass' })));
-    box.append(error);
+    controls.push(button(row, 'Arrêter maintenant', '', () => decide({ type: 'pass' })));
+    box.append(error, row);
     return box;
   }
 
@@ -128,10 +130,10 @@ function requestView(request) {
     if (main) el('pre', box, String(main));
     // L'entrée complète reste visible : rien n'est autorisé sans pouvoir être lu.
     el('pre', box, JSON.stringify(request.toolInput, null, 2));
-    controls.push(button(box, 'Autoriser', 'allow', () => {
+    controls.push(button(row, 'Autoriser', 'allow', () => {
       if (Date.now() >= armedAt) decide({ type: 'allow' });
     }));
-    controls.push(button(box, 'Refuser', 'deny', () => decide({ type: 'deny' })));
+    controls.push(button(row, 'Refuser', 'deny', () => decide({ type: 'deny' })));
   } else {
     const readers = request.toolInput.questions.map((q, index) => {
       const fieldset = el('fieldset', box);
@@ -157,7 +159,7 @@ function requestView(request) {
         return [q.question, values.join(', ')];
       };
     });
-    controls.push(button(box, 'Envoyer', 'allow', () => {
+    controls.push(button(row, 'Envoyer', 'allow', () => {
       const entries = readers.map((read) => read());
       if (entries.some(([, value]) => !value)) return void (error.textContent = 'Réponds à chaque question.');
       decide({ type: 'answer', answers: Object.fromEntries(entries) });
@@ -166,7 +168,7 @@ function requestView(request) {
   // Sans terminal, « répondre dans Claude » n'existe pas : ne rien répondre vaut refus.
   if (agents.find((a) => a.requests.some((r) => r.id === request.id))?.launched) el('p', box, 'Sans réponse, elle sera refusée au bout de 10 minutes.', 'muted');
   else passButton();
-  box.append(error);
+  box.append(error, row);
   return box;
 }
 
@@ -416,8 +418,6 @@ function buildCard(id) {
   const questList = el('ul', quests.box, '', 'quests');
   const background = section('Commandes en arrière-plan');
   const backgroundList = el('ul', background.box, '', 'helpers');
-  // Les demandes passent avant la réponse : c'est ce qui attend une action.
-  const requests = el('div', body);
   const reply = section('Dernière réponse');
   const answer = el('p', reply.box, '', 'reply');
   const context = section('Contexte');
@@ -434,6 +434,8 @@ function buildCard(id) {
   el('p', body, 'Échap ferme · ← → passe à l’agent suivant', 'muted');
   // La barre du bas reste en vue : le retour est toujours à la même place, même sur une longue réponse.
   const foot = el('div', root, '', 'foot');
+  // Les demandes sont épinglées juste au-dessus des boutons : c'est ce qui attend une action.
+  const requests = el('div', foot, '', 'requests');
   // Le champ reste replié : la fiche sert d'abord à lire, on n'écrit que de temps en temps.
   const queued = el('p', foot, '', 'queued');
   const tell = el('form', foot, '', 'tell');
