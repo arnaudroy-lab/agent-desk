@@ -20,6 +20,8 @@ import { TOOLS, addToolHooks, removeToolHooks } from '../src/install-tools.js';
 import { createHookManager } from '../src/hook-manager.js';
 import { createFolderStore } from '../src/folders.js';
 import { createLauncher } from '../src/launcher.js';
+import { createPhoneStore } from '../src/phones.js';
+import { createLan } from '../src/lan.js';
 
 // Un autre port sert aux essais : les hooks installés, eux, visent toujours 4517.
 const PORT = Number(process.env.AGENT_DESK_PORT ?? 4517);
@@ -30,6 +32,7 @@ const HOME = process.env.AGENT_DESK_HOME ?? join(homedir(), '.agent-desk');
 const PETS = join(HOME, 'pets.json');
 const DESK_SETTINGS = join(HOME, 'desk.json');
 const FOLDERS = join(HOME, 'folders.json');
+const PHONES = join(HOME, 'phones.json');
 
 async function start() {
   // En mémoire seulement : un agent ne doit pas pouvoir le relire pour s'autoriser.
@@ -52,7 +55,7 @@ async function start() {
   });
   // Sans les hooks, un agent lancé resterait muet et ses autorisations seraient toutes refusées.
   const canLaunch = async () => (await hooks.list()).some((h) => h.tool === 'claude' && h.state === 'installed');
-  const server = await startServer({ launcher, folders, canLaunch, port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
+  const server = await startServer({ phones: createPhoneStore({ path: PHONES }), lan: createLan({ dir: HOME }), launcher, folders, canLaunch, port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
     usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item), openFolder: openProject });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {

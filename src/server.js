@@ -4,6 +4,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createHookHandler, buildSnapshot } from './hooks.js';
 import { createAdapters } from './adapters.js';
 import { createSettings } from './settings.js';
+import { createRemote, REMOTE_ACTIONS, COOKIE } from './remote.js';
 import { STAGES, imagePath, framePaths, toolPaths } from '../public/sprite.js';
 
 // Large : un hook contient le fichier entier quand Claude en écrit un.
@@ -20,6 +21,12 @@ const FILES = {
   '/grid.js': ['grid.js', 'text/javascript'],
   '/swipe.js': ['swipe.js', 'text/javascript'],
   '/new-agent.js': ['new-agent.js', 'text/javascript'],
+  '/phone.js': ['phone.js', 'text/javascript'],
+  '/qr.js': ['qr.js', 'text/javascript'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/icon-180.png': ['icon-180.png', 'image/png'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
   '/style.css': ['style.css', 'text/css'],
   '/levelup.css': ['levelup.css', 'text/css'],
   '/saga.js': ['saga.js', 'text/javascript'],
@@ -63,15 +70,17 @@ function sameToken(given, expected) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-async function readBody(req) {
+async function readBody(req, limit = BODY_LIMIT, cut = false) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
     // On continue de lire sans garder, pour que le client reçoive bien le 413.
-    if (size <= BODY_LIMIT) chunks.push(chunk);
+    if (size <= limit) chunks.push(chunk);
+    // Depuis l'extérieur, on coupe : lire sans fin occuperait le desk pour un inconnu.
+    else if (cut) return { status: 413 };
   }
-  if (size > BODY_LIMIT) return { status: 413 };
+  if (size > limit) return { status: 413 };
   try {
     const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     return value && typeof value === 'object' ? { value } : { status: 400 };
@@ -82,8 +91,15 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, openFolder, launcher, folders, canLaunch = async () => false, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
   const viewers = new Set();
+  const distant = new Map(); // flux d'un téléphone → son identifiant
+  const cut = (match) => {
+    for (const [res, deviceId] of distant) if (match(deviceId)) res.destroy();
+  };
+  // Toujours présente, même sans téléphone : une requête venue d'un tunnel est alors refusée.
+  const remote = createRemote({ phone: () => settings.phone, phones, verifier, now });
+  phones?.onRemove((id) => cut((deviceId) => deviceId === id));
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds, isLaunched: (id) => Boolean(launcher?.owns(id)), onPassed: (...passed) => launcher.refuse(...passed) });
   // Les processus lancés par le desk ne figurent pas forcément dans la liste des sessions.
@@ -115,14 +131,21 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
   registry.onChange(broadcast);
   pending.onChange(broadcast);
 
-  function openStream(res) {
+  function openStream(res, gate) {
+    // Parti pendant la vérification : « close » est déjà passé, il resterait spectateur à jamais.
+    if (res.destroyed) return;
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' });
     res.write(frame());
     viewers.add(res);
-    const heartbeat = setInterval(() => res.write(': vivant\n\n'), 15000);
+    if (gate) distant.set(res, gate.deviceId);
+    // Retrait, extinction ou expiration : le flux ne survit à aucun.
+    const heartbeat = setInterval(() => (gate && !gate.valid() ? res.destroy() : res.write(': vivant\n\n')), heartbeatMs);
+    const expiry = gate && setTimeout(() => res.destroy(), Math.min(gate.expiresAt - now(), 2 ** 31 - 1));
     res.on('close', () => {
       clearInterval(heartbeat);
+      clearTimeout(expiry);
       viewers.delete(res);
+      distant.delete(res);
       // Plus personne pour répondre : on rend les demandes à Claude.
       if (!viewers.size) pending.releaseWhere(() => true);
     });
@@ -192,6 +215,26 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       const agent = registry.get(body.sessionId);
       return agent && openFolder ? openFolder(agent) : { ok: false };
     },
+    // Réservées au Mac : absentes de la liste du téléphone.
+    '/api/phone': async (body) => {
+      if (!phones) return { ok: false };
+      if (body.phone === undefined) return { ok: true, phone: settings.phone, devices: phones.list(), lan: lan?.info() ?? null, ...(lanError && { lanError }) };
+      try {
+        const ok = await settings.setPhone(body.phone);
+        // Éteint ou réglé autrement : les téléphones connectés doivent repasser la porte.
+        if (!ok) return { ok, error: 'réglage incomplet ou mal formé' };
+        cut(() => true);
+        const failure = await syncLan();
+        return failure ? { ok: false, error: failure } : { ok };
+      } catch (error) {
+        // Le réglage est déjà changé en mémoire : on coupe, et on prévient qu'un redémarrage l'oublierait.
+        cut(() => true);
+        await syncLan();
+        return { ok: false, error: `réglage appliqué mais non enregistré : ${error.message}` };
+      }
+    },
+    '/api/phone/code': () => (phones && settings.phone?.enabled ? { ok: true, code: phones.createCode() } : { ok: false, error: 'accès téléphone éteint' }),
+    '/api/phone/remove': async (body) => ({ ok: Boolean(await phones?.remove(body.id)) }),
     '/api/force-stop': (body) => force(body.sessionId),
     '/api/seen': (body) => {
       registry.markSeen(body.sessionId);
@@ -199,7 +242,49 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     },
   };
 
+  async function serveFile(req, res) {
+    const file = Object.hasOwn(FILES, req.url) && FILES[req.url];
+    if (!file) return send(res, 404);
+    const content = await readFile(new URL(file[0], PUBLIC)).catch(() => null);
+    return content ? send(res, 200, content, file[1]) : send(res, 404);
+  }
+
+  // Depuis le tunnel : jamais de hook, jamais le jeton du Mac, et seulement les actions prévues.
+  async function routeRemote(req, res, admit) {
+    // Un autre sous-domaine ne doit pas pouvoir encadrer la page pour piéger un clic sur « Autoriser ».
+    res.setHeader('x-frame-options', 'DENY');
+    res.setHeader('content-security-policy', "frame-ancestors 'none'");
+    const gate = await admit();
+    if (gate.status) return send(res, gate.status);
+    const { pathname } = new URL(req.url, 'http://desk');
+    if (req.method === 'GET') {
+      if (pathname !== '/events') return serveFile(req, res);
+      return gate.deviceId ? openStream(res, gate) : send(res, 401);
+    }
+    if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json')) return send(res, 403);
+    const pairing = pathname === '/api/session';
+    if (!pairing && !REMOTE_ACTIONS.has(pathname)) return send(res, 403);
+    if (!pairing && !gate.deviceId) return send(res, 401);
+    // Sans association, seul un code est attendu.
+    const { value, status } = await readBody(req, gate.deviceId ? 256 * 1024 : 4096, true);
+    if (status) return send(res, status);
+    // Le corps a pu traîner : le téléphone retiré entre-temps n'agit plus.
+    if (!gate.valid()) return send(res, 403);
+    if (!pairing) return json(res, await actions[pathname](value));
+    const keep = (token) => res.setHeader('set-cookie', `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000`);
+    if (value.code === undefined) {
+      // 30 jours sans usage, et non 30 jours après l'association.
+      if (gate.deviceId) keep(gate.token);
+      return json(res, { remote: true, paired: Boolean(gate.deviceId) });
+    }
+    const result = await phones.pair(value.code, req.socket.remoteAddress);
+    if (!result.ok) return json(res, { ok: false, remote: true, paired: Boolean(gate.deviceId), error: result.error });
+    keep(result.token);
+    return json(res, { ok: true, remote: true, paired: true });
+  }
+
   async function route(req, res) {
+    if (remote.isRemote(req.headers)) return routeRemote(req, res, () => remote.admit(req));
     // Contre le DNS rebinding et les requêtes venant d'un autre site.
     if (req.headers.host !== host) return send(res, 403);
     const { origin } = req.headers;
@@ -210,10 +295,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       if (url.pathname === '/events') {
         return sameToken(url.searchParams.get('token'), token) ? openStream(res) : send(res, 401);
       }
-      const file = Object.hasOwn(FILES, req.url) && FILES[req.url];
-      if (!file) return send(res, 404);
-      const content = await readFile(new URL(file[0], PUBLIC)).catch(() => null);
-      return content ? send(res, 200, content, file[1]) : send(res, 404);
+      return serveFile(req, res);
     }
 
     if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json')) return send(res, 403);
@@ -248,17 +330,35 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     });
   }
 
-  const server = http.createServer((req, res) => {
-    route(req, res).catch((error) => {
+  const guarded = (run) => (req, res) => {
+    run(req, res).catch((error) => {
       console.error(`Erreur sur ${req.method} : ${error.message}`);
       if (!res.headersSent) send(res, 500);
     });
-  });
+  };
+  const server = http.createServer(guarded(route));
+  // Tout ce qui arrive par le réseau local est distant par construction : il n'atteint jamais « route ».
+  const fromLan = guarded((req, res) => routeRemote(req, res, async () => remote.admitLan(req, lan.hosts())));
+  // Le second port n'existe que dans ce mode. Rend la raison d'un échec, sans empêcher le desk de tourner.
+  let lanError = null;
+  async function syncLan() {
+    const wanted = Boolean(phones && settings.phone?.enabled && settings.phone.mode === 'local');
+    try {
+      await (wanted ? lan?.start(fromLan) : lan?.stop());
+      lanError = null;
+      return null;
+    } catch (error) {
+      console.error(`Accès local non ouvert : ${error.message}`);
+      lanError = `accès local non ouvert : ${error.message}`;
+      return lanError;
+    }
+  }
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, '127.0.0.1', async () => {
       host = `127.0.0.1:${server.address().port}`;
+      await syncLan();
       resolve({
         url: `http://${host}`,
         createCode,
@@ -267,10 +367,13 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
         handler,
         // Les mêmes actions que les routes /api, pour l'écran 4 pouces.
         controls: { setHold, forceStop: force, markSeen: (id) => registry.markSeen(id) },
-        close: () => new Promise((done) => {
-          server.close(done);
-          server.closeAllConnections();
-        }),
+        close: async () => {
+          await lan?.stop();
+          await new Promise((done) => {
+            server.close(done);
+            server.closeAllConnections();
+          });
+        },
       });
     });
   });
