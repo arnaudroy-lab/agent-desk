@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/report.js', '/loot.js']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/report.js', '/loot.js', '/decos.webp']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -223,4 +223,14 @@ test('consommation, bilan et boutique passent par l’API, jeton exigé', async 
   assert.deepEqual(await ask('/api/buy', { item: 'cat' }), { ok: true, coins: 3 });
   assert.deepEqual(bought, ['cat']);
   assert.equal((await call(port, '/api/week', { headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
+});
+
+test('ouvrir un projet : le chemin vient du desk, jamais de la requête', async (t) => {
+  const opened = [];
+  const { port, registry } = await setup(t, { openFolder: async (agent) => (opened.push(agent.cwd), { ok: true }) });
+  registry.applyHook({ session_id: 's1', cwd: '/x/boutique', hook_event_name: 'SessionStart' });
+  const ask = async (body) => JSON.parse((await call(port, '/api/open', { headers: { 'x-desk-token': TOKEN }, body })).body);
+  assert.deepEqual(await ask({ sessionId: 's1', cwd: '/etc' }), { ok: true });
+  assert.deepEqual(await ask({ sessionId: 'inconnu' }), { ok: false });
+  assert.deepEqual(opened, ['/x/boutique']);
 });

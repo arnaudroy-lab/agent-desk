@@ -377,12 +377,13 @@ header .hold select { padding: 5px 2px; }
 .shop { position: relative; aspect-ratio: 1; overflow: auto; padding: 14px; background: #17120e; color: #f4e6c8; }
 .shop p { margin: 0 0 8px; }
 .shop .purse { font: 800 18px ui-monospace, Menlo, monospace; }
+.shop .ware { flex: none; width: 40px; height: 40px; }
+.shop .wares li > span { flex: 1; }
 .shop .wares { list-style: none; margin: 0 0 10px; padding: 0; }
 .shop .wares li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #3a2a1c; }
 .shop .wares button { margin: 0; min-width: 76px; }
 .shop .shop-close { position: absolute; top: 8px; right: 8px; margin: 0; }
-.room .deco { position: absolute; z-index: 1; translate: -50% -50%; font-size: clamp(18px, 6cqw, 34px); filter: drop-shadow(0 2px 2px #000); pointer-events: none; }
-.room { container-type: inline-size; }
+.room .deco { position: absolute; z-index: 1; translate: -50% -50%; aspect-ratio: 1; filter: drop-shadow(0 2px 2px #000a); pointer-events: none; }
 
 /* La chronique chiffrée : des barres alignées et l'image du bilan à la largeur du tiroir. */
 #chronicle .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -405,3 +406,7 @@ header .hold select { padding: 5px 2px; }
 .shop button:disabled { opacity: 1; background: transparent; border-color: #6b7080; color: #b6bac4; }
 .shop button.owned:disabled { border-color: #3fbf6f; color: #6dffa0; }
 .shop .shop-close { width: 44px; padding: 0; font-size: 16px; }
+
+/* « Aller au projet » : le même dessin que les boutons du bas de la fiche. */
+#panel .goto { margin: 2px 0 0; min-height: 32px; padding: 0 12px; border: 1px solid #454954; border-radius: 3px; background: transparent; font: 700 11px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+#panel .goto:hover { border-color: var(--accent); color: var(--accent); }

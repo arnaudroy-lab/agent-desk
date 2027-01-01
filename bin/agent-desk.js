@@ -11,6 +11,7 @@ import { startPolling, forceStop } from '../src/sessions.js';
 import { addHooks, removeHooks, applyToFile, EVENTS } from '../src/install.js';
 import { createUsageReader } from '../src/usage.js';
 import { createPetStore } from '../src/pets.js';
+import { openProject } from '../src/open-project.js';
 import { startTracker } from '../src/tracker.js';
 import { createSettings } from '../src/settings.js';
 import { startBoard, isBoardPath, createBoardLink, startLink, newRun } from '../src/board.js';
@@ -36,7 +37,7 @@ async function start() {
   const hooks = createHookManager({ paths, url: HOOK_URL, node: process.execPath, relay: RELAY });
   const store = createPetStore({ path: PETS, levels: (tool) => settings.levels[tool] });
   const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
-    usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item) });
+    usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item), openFolder: openProject });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {
     const panel = createPanel({ run: newRun(), snapshot: server.snapshot, handler: server.handler, controls: server.controls, holdSeconds: () => settings.holdSeconds });

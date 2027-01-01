@@ -2,14 +2,14 @@
 import { lootFor } from './loot.js';
 
 export const VALUE = { common: 1, rare: 3, legendary: 10 };
-// « x » et « y » : la place de l'objet dans la salle, en pourcentages, au bord du plancher et dans les vides, pour ne cacher personne.
+// L'ordre est celui des cases de decos.webp. « x » et « y » : la place de l'objet dans la salle, en pourcentages, au bord du plancher et dans les vides, pour ne cacher personne.
 export const CATALOG = [
-  { id: 'plant', name: 'Plante', icon: '🪴', price: 10, x: 7, y: 66 },
-  { id: 'cat', name: 'Chat', icon: '🐈', price: 25, x: 93, y: 66 },
-  { id: 'shield', name: 'Bouclier', icon: '🛡️', price: 40, x: 7, y: 47 },
-  { id: 'swords', name: 'Épées croisées', icon: '⚔️', price: 60, x: 93, y: 47 },
-  { id: 'cup', name: 'Coupe', icon: '🏆', price: 90, x: 52, y: 47 },
-  { id: 'dragon', name: 'Dragon apprivoisé', icon: '🐉', price: 200, x: 50, y: 79 },
+  { id: 'plant', name: 'Plante', price: 10, x: 7, y: 66, size: 11 },
+  { id: 'cat', name: 'Chat', price: 25, x: 93, y: 66, size: 9 },
+  { id: 'shield', name: 'Bouclier', price: 40, x: 7, y: 47, size: 9 },
+  { id: 'swords', name: 'Épées croisées', price: 60, x: 93, y: 47, size: 10 },
+  { id: 'cup', name: 'Coupe', price: 90, x: 52, y: 47, size: 8 },
+  { id: 'dragon', name: 'Dragon apprivoisé', price: 200, x: 50, y: 79, size: 11 },
 ];
 
 export const coinsOf = (quests) => quests.reduce((sum, quest) => sum + (VALUE[lootFor(quest)?.rarity] ?? 0), 0);

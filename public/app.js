@@ -315,6 +315,10 @@ function buildCard(id) {
   const state = section('État');
   const status = el('p', state.box, '', 'state');
   const cwd = el('p', state.box, '', 'muted');
+  button(state.box, 'Aller au projet', 'goto', async () => {
+    const result = await post('/api/open', { sessionId: id });
+    error.textContent = result.ok ? '' : `Projet non ouvert : ${result.error ?? 'erreur inconnue'}`;
+  });
   const activity = el('p', state.box, '', 'muted');
   const helpers = section('Sous-agents');
   const helperList = el('ul', helpers.box, '', 'members');

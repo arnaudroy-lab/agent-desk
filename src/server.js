@@ -38,6 +38,7 @@ const FILES = {
   '/shop.js': ['shop.js', 'text/javascript'],
   '/shop-view.js': ['shop-view.js', 'text/javascript'],
   '/report.js': ['report.js', 'text/javascript'],
+  '/decos.webp': ['decos.webp', 'image/webp'],
   '/loot.webp': ['loot.webp', 'image/webp'],
   '/celebrate.js': ['celebrate.js', 'text/javascript'],
   '/companions.html': ['companions.html', 'text/html'],
@@ -79,7 +80,7 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, openFolder, now = Date.now }) {
   const viewers = new Set();
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
@@ -157,6 +158,11 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     '/api/tavern': () => (tavern ? { ok: true, ...tavern() } : { ok: false }),
     // La boutique revient avec la réponse : l'écran se met à jour sans second appel.
     '/api/buy': (body) => (buy ? { ok: buy(body.item), ...tavern() } : { ok: false }),
+    // Seul l'identifiant vient de la page : le chemin est celui que le desk connaît.
+    '/api/open': (body) => {
+      const agent = registry.get(body.sessionId);
+      return agent && openFolder ? openFolder(agent) : { ok: false };
+    },
     '/api/force-stop': (body) => forceStop(body.sessionId),
     '/api/seen': (body) => {
       registry.markSeen(body.sessionId);

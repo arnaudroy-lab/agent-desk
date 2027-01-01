@@ -163,6 +163,7 @@ Les niveaux se comptent comme dans agents-deck, sur les tokens d'entrée et de s
 - Desk arrêté ou page fermée : Claude demande comme d'habitude.
 - Une demande est retenue 10 minutes au plus.
 - Un clic sur une tuile ouvre sa fiche, où se trouvent les demandes et les boutons d'arrêt.
+- « Aller au projet » ouvre le dossier de l'agent dans Visual Studio Code ou Cursor, sinon le montre dans le Finder.
 - La fiche montre aussi la dernière réponse de l'agent (gardée en mémoire seulement), son contexte et ses tokens ; ← → passe à l'agent suivant.
 - « Répondre dans Claude » rend la main à tout moment.
 - Le bouton « Message » de la fiche ouvre un champ qui envoie un message à un agent au travail. Claude le reçoit après son prochain outil, ou au moment où il allait s'arrêter, comme un retour du desk et non comme un message tapé par toi. Pour un agent au repos le bouton est grisé et le champ fermé : écris-lui dans Claude.

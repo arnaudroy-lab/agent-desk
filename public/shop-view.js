@@ -1,6 +1,20 @@
 // La boutique dans la taverne : les achats s'y voient aussitôt sur les murs.
 import { CATALOG } from './shop.js';
 
+// decos.webp : six cases carrées, dans l'ordre du catalogue.
+const CELL = 160;
+let sheet;
+function picture(parent, item, className) {
+  const canvas = parent.appendChild(document.createElement('canvas'));
+  canvas.className = className;
+  canvas.width = canvas.height = CELL;
+  sheet ??= Object.assign(new Image(), { src: 'decos.webp' });
+  const draw = () => canvas.getContext('2d').drawImage(sheet, CATALOG.indexOf(item) * CELL, 0, CELL, CELL, 0, 0, CELL, CELL);
+  if (sheet.complete && sheet.naturalWidth) draw();
+  else sheet.addEventListener('load', draw, { once: true });
+  return canvas;
+}
+
 export const dailyText = (quest) => (quest.done ? `✓ ${quest.title} · +${quest.reward} pièces` : `${quest.title} · ${quest.progress}/${quest.goal} · ${quest.reward} pièces`);
 
 export function createShop({ box, el, button, post }) {
@@ -21,8 +35,9 @@ export function createShop({ box, el, button, post }) {
     const room = box.querySelector('.room');
     room.querySelectorAll('.deco').forEach((node) => node.remove());
     for (const item of CATALOG.filter((entry) => state.owned.includes(entry.id))) {
-      const node = el('span', room, item.icon, 'deco');
+      const node = picture(room, item, 'deco');
       node.title = item.name;
+      node.style.width = `${item.size}%`;
       node.style.left = `${item.x}%`;
       node.style.top = `${item.y}%`;
     }
@@ -33,7 +48,8 @@ export function createShop({ box, el, button, post }) {
     daily.textContent = `Quête du jour : ${dailyText(state.quest)}`;
     list.replaceChildren(...CATALOG.map((item) => {
       const row = el('li', null);
-      el('span', row, `${item.icon} ${item.name}`);
+      picture(row, item, 'ware');
+      el('span', row, item.name);
       const owned = state.owned.includes(item.id);
       const buy = button(row, owned ? '✓ Acheté' : `${item.price} 🪙`, '', async () => {
         const answer = await post('/api/buy', { item: item.id });
