@@ -169,6 +169,31 @@ La première case vide de la grille, **+ Nouvel agent**, lance Claude depuis le 
 - Une fois l'agent fini, **Reprendre dans un terminal** copie la commande `claude --resume`.
 - Quatre agents lancés à la fois au plus. `ANTHROPIC_API_KEY` est retirée de leur environnement.
 
+## Depuis le téléphone
+
+Voir les agents et répondre à leurs demandes depuis le navigateur du téléphone. L'accès est éteint par défaut. Deux modes, au choix dans **Réglages → Téléphone**.
+
+### Réseau local seulement
+
+Le Mac et le téléphone sur le même Wi-Fi, sans rien installer. Coche l'accès, choisis **Réseau local seulement** et enregistre. Ouvre sur le téléphone l'une des adresses affichées (`https://…:4580`). Il avertit que le certificat est inconnu : compare son empreinte avec celle du Mac avant de continuer. Puis **Associer un téléphone** : scanne le QR code avec l'appareil photo, ou ouvre l'adresse et tape le code. macOS peut demander d'autoriser les connexions entrantes.
+
+### Sur l'écran d'accueil
+
+Sur iPhone (Safari) : **Partager**, puis **Sur l'écran d'accueil**. Sur Android (Chrome) : menu **⋮**, puis **Ajouter à l'écran d'accueil** ou **Installer l'application**. Si le raccourci redemande un code, tape-le : scanner le QR code rouvrirait le navigateur. En réseau local, le certificat non reconnu peut empêcher l'installation complète.
+
+### Par Cloudflare (partout)
+
+Par un tunnel protégé par Access ; le desk reste fermé au réseau. Dans Cloudflare, **dans cet ordre** :
+
+1. Crée une application Access pour l'adresse choisie (par exemple `desk.mondomaine.fr`) avec une seule règle : autoriser ton adresse e-mail.
+2. Ajoute ensuite à ton tunnel le nom d'hôte `desk.mondomaine.fr` vers `http://127.0.0.1:4517`, avec **Protect with Access** activé et **HTTP Host Header** vide.
+
+Puis dans le desk, **Réglages → Téléphone** : coche l'accès, saisis l'adresse, le nom d'équipe, l'identifiant d'application (AUD) et ton e-mail, enregistre, et clique sur **Associer un téléphone**. Sur le téléphone, ouvre l'adresse, passe le contrôle Access et tape le code.
+
+Le téléphone peut voir, autoriser, refuser, répondre, écrire et arrêter. Il ne peut ni lancer un agent ni changer un réglage. Le desk vérifie lui-même la signature d'Access, et **Retirer** coupe un téléphone aussitôt.
+
+Risques à connaître : un téléphone déverrouillé entre d'autres mains permet d'autoriser des commandes sur ton Mac, et Cloudflare peut lire ce qui passe. Tu n'es pas prévenu quand la page est fermée.
+
 ## Comportement
 
 - Desk arrêté ou page fermée : Claude demande comme d'habitude.
