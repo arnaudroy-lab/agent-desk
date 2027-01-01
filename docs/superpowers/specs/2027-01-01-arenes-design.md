@@ -49,3 +49,9 @@ Chances de gagner d'un joueur qui pare les grands coups, avec une potion (simula
 - Six images générées avec codex-bridge : trois décors et trois planches de trois monstres.
 - Le desk accepte la victoire annoncée par la page : c'est un jeu, sans récompense en pièces.
 - Les écrans ESP32 n'ont pas de duel et ne changent pas.
+
+## Retours après usage (2027-01-01)
+
+- Les lieux restent sur la carte, un par coin, encadrés ; les terres des projets se resserrent au milieu pour ne plus les cacher.
+- Le bouton ⚔ de la taverne disparaît ; toucher le lieu d'un duel en cours le reprend.
+- Le niveau du héros compte en duel : +2 PV par niveau jusqu'à +30, +1 dégât aux niveaux 8 et 16.

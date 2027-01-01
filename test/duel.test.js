@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newDuel, playTurn, potionsFor, needsAttention, FOES, HERO_HP, heroChoices, bonusText } from '../public/duel.js';
+import { newDuel, levelBonus, playTurn, potionsFor, needsAttention, FOES, HERO_HP, heroChoices, bonusText } from '../public/duel.js';
 
 const fixed = (value) => () => value;
 const facing = (intent, extra = {}) => ({ ...newDuel(1, fixed(0)), intent, ...extra });
@@ -87,4 +87,15 @@ test('le choix met en tête le dernier héros joué, puis le mieux équipé, pui
 
 test('une session terminée n’est plus proposée comme héros', () => {
   assert.deepEqual(heroChoices([{ id: 'a', status: 'ended' }, { id: 'b', status: 'idle' }]).map((h) => h.id), ['b']);
+});
+
+test('le niveau du héros donne des points de vie et des dégâts', () => {
+  assert.deepEqual(levelBonus(1), { hp: 30, attack: 0 });
+  assert.deepEqual(levelBonus(undefined), { hp: 30, attack: 0 });
+  assert.deepEqual(levelBonus(9), { hp: 46, attack: 1 });
+  assert.deepEqual(levelBonus(40), { hp: 60, attack: 2 });
+  const duel = newDuel(1, () => 0, undefined, undefined, 9);
+  assert.deepEqual([duel.hp, duel.maxHp, duel.strength], [46, 46, 1]);
+  assert.equal(playTurn(duel, 'strike', () => 0).fx.dealt, 7);
+  assert.equal(playTurn({ ...duel, hp: 40 }, 'potion', () => 0).fx.healed, 6);
 });

@@ -49,6 +49,7 @@ const FILES = {
   '/shop-view.js': ['shop-view.js', 'text/javascript'],
   '/gear.js': ['gear.js', 'text/javascript'],
   '/arenas.js': ['arenas.js', 'text/javascript'],
+  '/places.webp': ['places.webp', 'image/webp'],
   '/arena-forest.webp': ['arena-forest.webp', 'image/webp'],
   '/arena-crypt.webp': ['arena-crypt.webp', 'image/webp'],
   '/arena-volcano.webp': ['arena-volcano.webp', 'image/webp'],

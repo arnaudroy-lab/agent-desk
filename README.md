@@ -91,7 +91,7 @@ Un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtr
 
 ## La partie RPG
 
-Suivre ses agents se joue aussi comme un jeu de rôle. Butin et terres viennent des quêtes réussies ; les [niveaux](#niveaux) des héros, eux, se comptent en tokens. Le bouton 🍺 ouvre la taverne, d’où partent la carte et le duel.
+Suivre ses agents se joue aussi comme un jeu de rôle. Butin et terres viennent des quêtes réussies ; les [niveaux](#niveaux) des héros, eux, se comptent en tokens. Le bouton 🍺 ouvre la taverne, d’où part la carte, et de la carte les duels.
 
 <p align="center">
   <img src="docs/images/rpg-taverne.webp" width="300" alt="La taverne : les héros au coin du feu avec leur sac de butin, ceux qui travaillent à table face à leur boss">
@@ -141,7 +141,7 @@ Le bouton 🗺 montre les projets comme des terres : campement, puis village à 
 
 ### Duel pour passer le temps
 
-Quatre lieux sur la carte, ouverts l’un après l’autre par une victoire : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. Chacun a son décor et ses trois monstres, de plus en plus forts : les deux derniers demandent un bon équipement. Le bouton ⚔ ouvre le lieu le plus haut. Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
+Quatre lieux, aux quatre coins de la carte, ouverts l’un après l’autre par une victoire : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. Chacun a son décor et ses trois monstres, de plus en plus forts : les deux derniers demandent un bon équipement. Toucher un lieu où un duel est en cours le reprend. Le niveau du héros compte : +2 PV par niveau (60 au plus) et +1 dégât aux niveaux 8 et 16. Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
 
 ## Codex et Cursor
 

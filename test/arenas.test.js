@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENAS, isOpen, highestOpen, unsentWins } from '../public/arenas.js';
+import { ARENAS, isOpen, unsentWins } from '../public/arenas.js';
 import { newDuel, playTurn } from '../public/duel.js';
 
 test('quatre lieux, ouverts l’un après l’autre', () => {
   assert.deepEqual(ARENAS.map((a) => a.id), ['yard', 'forest', 'crypt', 'volcano']);
   assert.deepEqual([isOpen('yard', []), isOpen('forest', []), isOpen('forest', ['yard']), isOpen('crypt', ['yard']), isOpen('inconnu', ['yard'])], [true, false, true, false, false]);
-  assert.equal(highestOpen([]).id, 'yard');
-  assert.equal(highestOpen(['yard', 'forest']).id, 'crypt');
-  assert.equal(highestOpen(['yard', 'forest', 'crypt', 'volcano']).id, 'volcano');
 });
 
 // Chances de gagner d'un joueur avisé, sur une suite de hasard fixée pour que le test soit stable.
