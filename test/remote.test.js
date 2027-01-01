@@ -5,6 +5,8 @@ import { createRegistry } from '../src/registry.js';
 import { createPending } from '../src/pending.js';
 import { createSettings } from '../src/settings.js';
 import { createPhoneStore } from '../src/phones.js';
+import { createFolderStore } from '../src/folders.js';
+import { tmpdir } from 'node:os';
 import { startServer } from '../src/server.js';
 
 const TOKEN = 'jeton-du-mac';
@@ -13,9 +15,9 @@ const CONFIG = { enabled: true, host: HOST, team: 'equipe', aud: 'a'.repeat(64),
 const far = { host: HOST, 'cf-ray': 'x', 'cf-access-jwt-assertion': 'jwt-ok', origin: `https://${HOST}` };
 const mac = { 'x-desk-token': TOKEN };
 const ACTIONS = ['decide', 'message', 'folders', 'launch', 'end', 'settings', 'levels', 'hooks', 'stop', 'chronicle', 'world', 'usage', 'week', 'tavern', 'buy', 'open', 'force-stop', 'seen', 'phone', 'phone/code', 'phone/remove'];
-const ALLOWED = new Set(['decide', 'message', 'stop', 'force-stop', 'end', 'seen', 'chronicle', 'usage', 'week', 'world', 'tavern']);
+const ALLOWED = new Set(['decide', 'message', 'stop', 'force-stop', 'end', 'folders', 'launch', 'seen', 'chronicle', 'usage', 'week', 'world', 'tavern']);
 
-async function setup(t, { config = CONFIG, check = async () => {}, life = 3600000, path } = {}) {
+async function setup(t, { config = CONFIG, check = async () => {}, life = 3600000, path, extra } = {}) {
   const registry = createRegistry();
   const pending = createPending();
   const settings = createSettings({ path });
@@ -23,7 +25,7 @@ async function setup(t, { config = CONFIG, check = async () => {}, life = 360000
   const clock = { offset: 0 };
   const phones = createPhoneStore({ now: () => Date.now() + clock.offset });
   const verifier = () => ({ verify: async (token) => (await check(), token === 'jwt-ok' && Date.now() + life) });
-  const server = await startServer({ port: 0, token: TOKEN, registry, pending, settings, phones, verifier, heartbeatMs: 20, forceStop: async () => ({ ok: true }) });
+  const server = await startServer({ port: 0, token: TOKEN, registry, pending, settings, phones, verifier, heartbeatMs: 20, forceStop: async () => ({ ok: true }), ...extra });
   t.after(() => server.close());
   return { registry, pending, settings, phones, clock, server, port: new URL(server.url).port };
 }
@@ -88,7 +90,7 @@ test('un tunnel qui réécrit le Host ne fait pas passer Internet pour le Mac', 
   for (const marker of ['cf-ray', 'cf-connecting-ip', 'cf-access-jwt-assertion']) {
     const headers = { [marker]: 'jwt-ok', ...mac };
     assert.equal((await call(port, '/hook', { headers })).status, 403, marker);
-    assert.equal((await call(port, '/api/launch', { headers })).status, 403, marker);
+    assert.equal((await call(port, '/api/settings', { headers })).status, 403, marker);
   }
   assert.equal((await call(port, '/hook', { headers: far })).status, 403);
 });
@@ -260,4 +262,21 @@ test('un usage renouvelle le cookie, et aucune page distante ne s’encadre', as
   assert.match(res.headers['set-cookie'][0], /^desk_phone=.*Max-Age=2592000$/);
   const page = await call(desk.port, '/', { method: 'GET', headers: far });
   assert.equal(page.headers['x-frame-options'], 'DENY');
+});
+
+test('« Nouvel agent » depuis le téléphone : associé seulement, et approbation du dossier montré', async (t) => {
+  const launched = [];
+  const folders = createFolderStore();
+  await folders.see(tmpdir());
+  const launcher = { owns: () => false, refusal: () => null, launch: (path, prompt) => (launched.push([path, prompt]), { ok: true, sessionId: 'n1' }) };
+  const desk = await setup(t, { extra: { folders, launcher, canLaunch: async () => true } });
+  for (const path of ['/api/folders', '/api/launch']) assert.equal((await call(desk.port, path, { headers: far })).status, 401, path);
+  const { headers } = await pair(desk);
+  const list = await json(desk.port, '/api/folders', { headers });
+  assert.equal(list.ready, true);
+  const target = { folderId: list.folders[0].id, prompt: 'bonjour' };
+  assert.equal((await json(desk.port, '/api/launch', { headers, body: target })).needsApproval, true);
+  assert.deepEqual(launched, []);
+  assert.equal((await json(desk.port, '/api/launch', { headers, body: { ...target, approve: true } })).sessionId, 'n1');
+  assert.deepEqual(launched, [[list.folders[0].path, 'bonjour']]);
 });

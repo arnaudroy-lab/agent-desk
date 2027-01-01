@@ -71,7 +71,7 @@ test('en local : association en HTTPS, actions limitées, jamais de hook', async
   const paired = await call(port, '/api/session', { headers: near(port), body: { code } });
   const headers = near(port, { cookie: paired.headers['set-cookie'][0].split(';')[0] });
   assert.equal((await call(port, '/api/seen', { headers })).status, 200);
-  assert.equal((await call(port, '/api/launch', { headers })).status, 403);
+  assert.equal((await call(port, '/api/settings', { headers })).status, 403);
   assert.equal((await call(port, '/hook', { headers })).status, 403);
   assert.equal((await call(port, '/api/seen', { headers: near(port, { 'x-desk-token': TOKEN }) })).status, 401);
   // Un autre nom (DNS rebinding) ou une autre origine.

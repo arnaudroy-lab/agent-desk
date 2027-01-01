@@ -453,7 +453,7 @@ header .hold select { padding: 5px 2px; }
 .bar:has(.end:not([hidden])) button { min-width: 0; padding: 0 5px; letter-spacing: .02em; }
 .bar:has(.end:not([hidden])) .back { width: 36px; }
 /* Depuis le téléphone, ce que le desk refuserait n'est pas proposé. */
-body[data-remote] :is(button.add, #config-open, .hold, button.goto, button.buy) { display: none !important; }
+body[data-remote] :is(#config-open, .hold, button.goto, button.buy) { display: none !important; }
 .pairing { display: flex; flex-direction: column; gap: 10px; max-width: 360px; margin: 24px auto; padding: 0 16px; }
 .pairing input, .phone-pane input:not([type="checkbox"]) { width: 100%; background: #16181d; color: #f4f6fb; border: 1px solid #454954; border-radius: 3px; padding: 10px; font: inherit; }
 .pairing input { font-size: 20px; letter-spacing: .2em; text-align: center; }
@@ -466,3 +466,5 @@ body[data-remote] :is(button.add, #config-open, .hold, button.goto, button.buy) 
 .phone-pane [hidden] { display: none; }
 .phone-pane .fingerprint { overflow-wrap: anywhere; }
 .phone-pane .qr { width: 240px; max-width: 100%; align-self: center; image-rendering: pixelated; }
+/* Sous 16 px, Safari sur iPhone zoome sur le champ touché. */
+body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }

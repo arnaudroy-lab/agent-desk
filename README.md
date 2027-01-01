@@ -171,7 +171,7 @@ La première case vide de la grille, **+ Nouvel agent**, lance Claude depuis le 
 
 ## Depuis le téléphone
 
-Voir les agents et répondre à leurs demandes depuis le navigateur du téléphone. L'accès est éteint par défaut. Deux modes, au choix dans **Réglages → Téléphone**.
+Voir les agents, répondre à leurs demandes et en lancer de nouveaux (« Nouvel agent », case libre de la grille) depuis le navigateur du téléphone. Un téléphone associé peut donc agir sur ton Mac : retire-le s'il est perdu. L'accès est éteint par défaut. Deux modes, au choix dans **Réglages → Téléphone**.
 
 ### Réseau local seulement
 

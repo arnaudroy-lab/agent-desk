@@ -6,7 +6,7 @@ Conception à valider. Rien n'est codé.
 
 Voir ses agents et répondre à leurs demandes depuis le navigateur de son téléphone, y compris loin du Mac.
 
-Hors de ce chantier : application mobile, notifications sur téléphone verrouillé, lancement d'agents depuis le téléphone, accès à plusieurs personnes.
+Hors de ce chantier : application mobile, notifications sur téléphone verrouillé, accès à plusieurs personnes.
 
 ## Approches
 
@@ -48,10 +48,12 @@ Choisi à la place de Cloudflare, pour le Mac et le téléphone sur le même Wi-
 
 | Autorisé | Réservé au Mac |
 |---|---|
-| voir les agents et leurs fiches | lancer un agent, créer un projet |
+| voir les agents et leurs fiches | — |
 | autoriser, refuser, répondre aux questions | installer ou retirer les hooks |
 | envoyer un message, terminer, arrêter, arrêt forcé | ouvrir un projet, réglages, niveaux, achats |
 | chronique, consommation, carte (lecture) | associer ou retirer un téléphone |
+
+Le téléphone peut aussi lancer un agent et créer un projet (« Nouvel agent »), avec la même approbation du dossier que sur le Mac.
 
 Le desk applique cette liste côté serveur, route par route ; la page se contente de masquer les boutons. Toute nouvelle route est refusée au téléphone tant qu'elle n'est pas ajoutée à la liste.
 
@@ -78,7 +80,7 @@ Il faut donc à la fois l'accès à la boîte e-mail autorisée et un téléphon
 
 Un programme local du Mac peut imiter ces en-têtes, sans rien y gagner tant que les réglages sont intacts. En revanche, un programme capable d'écrire dans `~/.agent-desk/` pourrait y mettre sa propre équipe Cloudflare et son propre téléphone, actifs au redémarrage suivant.
 
-**Risques acceptés.** Un téléphone déverrouillé entre d'autres mains permet d'autoriser des commandes sur le Mac ; le retirer depuis le Mac ferme l'accès. Cloudflare peut lire les échanges, donc les commandes, chemins et réponses affichés.
+**Risques acceptés.** Un téléphone déverrouillé entre d'autres mains permet de lancer un agent (ou de créer un projet), puis d'autoriser ses commandes sur le Mac ; le retirer depuis le Mac ferme l'accès. Cloudflare peut lire les échanges, donc les commandes, chemins et réponses affichés.
 
 ## Demandes en attente
 
