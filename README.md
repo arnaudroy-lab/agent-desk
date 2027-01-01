@@ -63,16 +63,10 @@ Tant que l'app tourne, les demandes d'autorisation attendent dans le desk : « R
 
 La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temps qu'une fiche est ouverte. Ouverte, elle apparaît dans le Dock et dans Cmd+Tab comme les autres apps.
 
-### Alertes, chronique, taverne et boss
+### Alertes et chronique
 
 - **Alertes :** quand un agent demande une autorisation, pose une question ou t’attend, l’app Mac envoie une notification et joue un petit air 8 bits. Les deux se désactivent dans le menu du clic droit. macOS demande ton accord à la première alerte.
 - **Chronique du jour (📜) :** les quêtes, les projets et les trophées depuis minuit. Elle se lit dans les journaux, limités aux 50 dernières quêtes de chaque session.
-- **Taverne (🍺) :** remplace la grille par une salle en pixel art, en grand comme en popup. Au comptoir, ceux qui ont besoin de toi ; aux tables, ceux qui travaillent ; au coin du feu, ceux qui se reposent. Un clic ouvre la fiche. Une bulle permet d’autoriser une commande courte ou de refuser sans quitter la salle, et les sous-agents se tiennent à côté de leur héros. L’écran 4 pouces a la même salle (bouton « Taverne ») ; on y répond depuis la fiche, en touchant le héros. Quand une quête résiste, son boss fait face au héros, dans la salle de l’app comme sur le 4 pouces.
-- **Sacs de butin :** chaque quête réussie dépose un objet dans le sac du héros (parchemin, marteau, épée ou étendard selon ce qu’il a fait ; plus rare s’il a fallu vaincre un boss). Le sac s’ouvre depuis la fiche, et un petit sac près du héros signale un butin pas encore regardé.
-- **Duel d’entraînement (⚔ dans la taverne) :** pour patienter, le héros le plus expérimenté affronte trois monstres au tour par tour : frapper, parer le grand coup annoncé ou boire une potion (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
-- **Carte du monde (🗺 dans la taverne) :** chaque projet est une terre, campement puis village (5 quêtes réussies) puis château (25). Les héros au travail s’y tiennent, un clic ouvre leur fiche.
-- **Boss :** une quête qui dure plus de 3 minutes ou dont un outil échoue affiche un monstre : golem, gobelin, puis dragon après 15 minutes. Sa vie baisse à chaque action réussie, mais c’est un jeu : elle ne dit pas quand le tour finira.
-
 ### Fiche de personnage
 
 <p align="center"><img src="docs/images/fiche-personnage.png" width="360" alt="Fiche d’un agent : classe Forgeron, quatre caractéristiques, trophées et journal des quêtes"></p>
@@ -88,6 +82,42 @@ Un personnage par agent (cinq au plus) reste posé par-dessus les autres fenêtr
 ![Quatre compagnons sur le bureau : au travail avec ses robots, en attente d’une autorisation, terminé et au repos](docs/images/compagnons.png)
 
 *Agents de démonstration.*
+
+## La partie RPG
+
+Suivre ses agents se joue aussi comme un jeu de rôle. Butin et terres viennent des quêtes réussies ; les [niveaux](#niveaux) des héros, eux, se comptent en tokens. Le bouton 🍺 ouvre la taverne, d’où partent la carte et le duel.
+
+<p align="center">
+  <img src="docs/images/rpg-taverne.webp" width="300" alt="La taverne : les héros au coin du feu avec leur sac de butin, ceux qui travaillent à table face à leur boss">
+  <img src="docs/images/rpg-carte.webp" width="300" alt="La carte du monde : un château, des villages et des campements, avec les héros au travail">
+  <img src="docs/images/rpg-duel.webp" width="300" alt="Le duel d’entraînement : un héros face au golem, dans l’arène">
+</p>
+
+*Agents de démonstration.*
+
+### Taverne
+
+La grille laisse la place à une salle, en grand comme en popup. Au comptoir, ceux qui ont besoin de toi ; aux tables, ceux qui travaillent ; au coin du feu, ceux qui se reposent. Un clic ouvre la fiche. Une bulle permet d’autoriser une commande courte ou de refuser sans quitter la salle, et les sous-agents se tiennent à côté de leur héros. L’écran 4 pouces a la même salle (bouton « Taverne ») ; on y répond depuis la fiche, en touchant le héros.
+
+### Quêtes et boss
+
+Chaque message envoyé à un agent devient une **quête**, avec sa durée et son équipe. On la retrouve dans le journal de la fiche et dans la chronique du jour.
+
+Une quête qui résiste fait paraître un **boss** : un golem au-delà de 3 minutes, un gobelin si un outil échoue, un dragon après 15 minutes. Sa vie baisse à chaque action réussie, mais c’est un jeu : elle ne dit pas quand le tour finira. Il disparaît à la fin du tour.
+
+### Butin
+
+<p align="center"><img src="docs/images/rpg-butin.webp" width="455" alt="Le sac de butin d’une fiche : une épée rare, un marteau et deux parchemins"></p>
+
+Chaque quête réussie dépose un objet dans le sac du héros, selon ce qu’il a surtout fait : **parchemin** (lectures), **marteau** (modifications), **épée** (commandes) ou **étendard** (sous-agents). L’objet est rare s’il a fallu vaincre un golem ou un gobelin, légendaire contre un dragon. Le sac s’ouvre depuis la fiche, et un petit sac près du héros signale un butin pas encore regardé.
+
+### Carte du monde
+
+Le bouton 🗺 montre les projets comme des terres : campement, puis village à 5 quêtes réussies, puis château à 25. Les héros au travail se tiennent sur la leur, et un clic ouvre leur fiche. La carte compte huit terres au plus : au-delà, celles où travaille un héros passent d’abord.
+
+### Duel pour passer le temps
+
+Le bouton ⚔ lance un duel d’entraînement : le héros le plus expérimenté affronte un golem, un gobelin puis un dragon, au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
 
 ## Codex et Cursor
 
