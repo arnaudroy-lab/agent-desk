@@ -29,3 +29,16 @@ test('le sac range le plus récent en tête et signale ce qui n’a pas été re
   assert.equal(hasNewLoot({ ...agent, unseen: false }), false);
   assert.equal(hasNewLoot({ unseen: true, quests: [quest({ done: false })] }), false);
 });
+
+test('un objet vendu quitte le sac', () => {
+  const agent = { quests: [quest({ startedAt: 1 }), quest({ startedAt: 2 })], loot: { sold: [1], since: 0 } };
+  assert.deepEqual(bagOf(agent).map((item) => item.id), [2]);
+});
+
+test('seuls les objets postérieurs à la mise en place se vendent', () => {
+  const quests = [quest({ startedAt: 1 })];
+  assert.equal(bagOf({ quests, loot: { sold: [], since: 100_000 } })[0].sellable, false);
+  assert.equal(bagOf({ quests, loot: { sold: [], since: 0 } })[0].sellable, true);
+  // Sans la décoration du serveur, rien ne se vend : mieux vaut ne rien proposer que vendre à tort.
+  assert.equal(bagOf({ quests })[0].sellable, false);
+});

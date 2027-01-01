@@ -5,6 +5,7 @@ import { helperStage } from './levels.js';
 import { bossFor, drawBoss } from './boss.js';
 import { drawItem, hasNewLoot } from './loot.js';
 import { createGearLayer } from './gear.js';
+import { ARENAS } from './arenas.js';
 
 const WAITS = ['permission', 'question', 'waiting', 'reply'];
 
@@ -96,6 +97,22 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
   sheet.src = 'tavern.webp';
   const guests = new Map(); // id de session → sa place
   let shown = [];
+  // Les trophées d'arène, au mur : un par lieu gagné, dans l'ordre des lieux.
+  const trophies = ARENAS.map((arena, cell) => {
+    const canvas = el('canvas', room, '', 'arena-trophy');
+    canvas.width = canvas.height = 256;
+    canvas.title = `Trophée : ${arena.name}`;
+    canvas.style.left = `${29 + cell * 14}%`;
+    canvas.hidden = true;
+    return { id: arena.id, cell, canvas };
+  });
+  const wall = new Image();
+  wall.src = 'trophies.webp';
+  const hang = () => {
+    if (!wall.complete || !wall.naturalWidth) return;
+    for (const { cell, canvas } of trophies) canvas.getContext('2d').drawImage(wall, cell * 256, 0, 256, 256, 0, 0, 256, 256);
+  };
+  wall.addEventListener('load', hang);
 
   const bubble = el('div', room, '', 'bubble');
   bubble.hidden = true;
@@ -212,7 +229,8 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
   };
 
   return {
-    render(agents, frame, visibleRoom) {
+    render(agents, frame, visibleRoom, cleared = []) {
+      for (const { id, canvas } of trophies) canvas.hidden = !cleared.includes(id);
       box.hidden = !visibleRoom;
       if (!visibleRoom) return;
       shown = agents;
@@ -236,8 +254,10 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
         name.style.maxWidth = `calc(${(width / 16) * 100}% - 2px)`;
         node.dataset.status = agent.status;
         node.style.setProperty('--status', STATUSES[agent.status].color);
-        node.title = `${visible(agent.name)} : ${STATUSES[agent.status].label}`;
+        node.title = `${visible(agent.name)}${agent.title ? `, ${agent.title}` : ''} : ${STATUSES[agent.status].label}`;
         name.textContent = visible(agent.name);
+        // Sous le nom, et non en infobulle : un téléphone n'en a pas.
+        if (agent.title) el('small', name, agent.title, 'honor');
       });
       showBubble(agents, spots);
       draw(frame);

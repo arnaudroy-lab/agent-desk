@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { titleOf } from '../public/arenas.js';
 import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -51,6 +52,9 @@ const FILES = {
   '/arenas.js': ['arenas.js', 'text/javascript'],
   '/regions.js': ['regions.js', 'text/javascript; charset=utf-8'],
   '/places.webp': ['places.webp', 'image/webp'],
+  '/sites.webp': ['sites.webp', 'image/webp'],
+  '/pantheon.js': ['pantheon.js', 'text/javascript; charset=utf-8'],
+  '/trophies.webp': ['trophies.webp', 'image/webp'],
   '/region-forest.webp': ['region-forest.webp', 'image/webp'],
   '/region-mountains.webp': ['region-mountains.webp', 'image/webp'],
   '/region-volcano.webp': ['region-volcano.webp', 'image/webp'],
@@ -111,7 +115,7 @@ async function readBody(req, limit = BODY_LIMIT, cut = false) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, equip, gearOf, ownedGear, victory, cleared, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, sell, sellCommons, lootOf, equip, gearOf, ownedGear, victory, cleared, titlesOf, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
   const viewers = new Set();
   const distant = new Map(); // flux d'un téléphone → son identifiant
   const cut = (match) => {
@@ -139,6 +143,9 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
   const snapshot = () => {
     const view = buildSnapshot(registry, pending, handler.queued);
     if (gearOf) view.agents = view.agents.map((agent) => ({ ...agent, gear: gearOf(basename(agent.cwd ?? '') || agent.name) }));
+    // L'identifiant de session : le butin vit dans le journal de la session, pas dans celui du projet.
+    if (lootOf) view.agents = view.agents.map((agent) => ({ ...agent, loot: lootOf(agent.id) }));
+    if (titlesOf) view.agents = view.agents.map((agent) => ({ ...agent, title: titleOf(titlesOf(basename(agent.cwd ?? '') || agent.name)) }));
     // Avec le flux : un achat fait ailleurs paraît dans une fiche déjà ouverte.
     if (ownedGear) view.owned = ownedGear();
     if (cleared) view.cleared = cleared();
@@ -243,8 +250,15 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       if (ok) broadcast();
       return { ok, ...tavern() };
     },
+    // Seule l'identité de l'objet vient de la page : sa valeur, le serveur la calcule.
+    '/api/sell': (body) => {
+      if (!sell || !sellCommons) return { ok: false };
+      const ok = body.commons === true ? sellCommons() > 0 : typeof body.id === 'string' && Number.isFinite(body.started) && sell(body.id, body.started);
+      if (ok) broadcast();
+      return { ok, ...tavern() };
+    },
     '/api/victory': (body) => {
-      const ok = Boolean(victory?.(body.arena));
+      const ok = Boolean(victory?.(body.arena, body.project));
       if (ok) broadcast();
       return { ok };
     },

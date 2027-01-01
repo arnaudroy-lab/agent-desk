@@ -115,11 +115,11 @@ Une quête qui résiste fait paraître un **boss** : un golem au-delà de 3 minu
 
 <p align="center"><img src="docs/images/rpg-butin.webp" width="455" alt="Le sac de butin d’une fiche : une épée rare, un marteau et deux parchemins"></p>
 
-Chaque quête réussie dépose un objet dans le sac du héros, selon ce qu’il a surtout fait : **parchemin** (lectures), **marteau** (modifications), **épée** (commandes) ou **étendard** (sous-agents). L’objet est rare s’il a fallu vaincre un golem ou un gobelin, légendaire contre un dragon. Le sac s’ouvre depuis la fiche, et un petit sac près du héros signale un butin pas encore regardé.
+Chaque quête réussie dépose un objet dans le sac du héros, selon ce qu’il a surtout fait : **parchemin** (lectures), **marteau** (modifications), **épée** (commandes) ou **étendard** (sous-agents). L’objet est rare s’il a fallu vaincre un golem ou un gobelin, légendaire contre un dragon. Le sac s’ouvre depuis la fiche, et un petit sac près du héros signale un butin pas encore regardé. Un objet se vend à la boutique ou se garde : un objet rare ou légendaire gardé ajoute une potion aux duels du héros (3 au plus), alors qu’un objet vendu quitte le sac.
 
 ### Boutique et quête du jour
 
-Le bouton 🪙 de la taverne ouvre la boutique. Chaque objet de butin rapporte des pièces (1, 3 s’il est rare, 10 s’il est légendaire) et reste dans le sac. Les pièces achètent des décorations posées dans la salle.
+Le bouton 🪙 de la taverne ouvre la boutique. Dans l’onglet **Butin**, un objet se vend contre des pièces (1, 3 s’il est rare, 10 s’il est légendaire) et quitte alors le sac ; **Tout vendre** ne prend que les communs. Les objets gagnés avant l’arrivée de la vente gardent leurs pièces et restent au sac. Les pièces achètent des décorations posées dans la salle.
 
 Chaque jour a sa **quête du jour** (par exemple trois quêtes réussies sur un même projet), qui rapporte 10 pièces de plus. Elle se lit dans la boutique et dans la chronique.
 
@@ -137,11 +137,17 @@ Le deuxième objet de chaque ligne demande 3 boss vaincus, le troisième 10 (une
 
 ### Carte du monde
 
-Le bouton 🗺 montre les projets comme des terres : campement, puis village à 5 quêtes réussies, puis château à 25. Les héros au travail se tiennent sur la leur, et un clic ouvre leur fiche. Le monde compte neuf régions : on passe à la voisine en glissant, avec les flèches ou sur la petite grille sous la carte. Les projets s’installent au Village, puis dans les Plaines, au Lac, au Désert et dans les Montagnes, huit par région, quarante en tout ; au-delà, ceux où travaille un héros passent d’abord.
+Le bouton 🗺 montre les projets comme des terres : campement, puis village à 5 quêtes réussies, puis château à 25. Les héros au travail se tiennent sur la leur, et un clic ouvre leur fiche. Le monde compte neuf régions : on passe à la voisine en glissant, avec les flèches ou sur la petite grille sous la carte. Les projets s’installent au Village, puis dans les Plaines, au Lac, au Désert et dans les Montagnes, huit au Village et sept ailleurs, trente-six en tout ; au-delà, ceux où travaille un héros passent d’abord.
 
 ### Duel pour passer le temps
 
-Quatre lieux, chacun au milieu de sa région : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. On entre avec un héros du niveau requis (1, 5, 10 ou 20), ou après avoir gagné le lieu précédent. Chacun a son décor et ses trois monstres, de plus en plus forts : au niveau d’entrée, mieux vaut être équipé. Toucher un lieu où un duel est en cours le reprend. Le niveau compte en combat : +2 PV par niveau jusqu’au 16, puis +1 jusqu’au 36, +1 dégât aux niveaux 8 et 16, et des techniques, une fois chacune par combat : **coup puissant** (niveau 5, dégâts doublés), **second souffle** (niveau 10, rend la moitié des PV), **riposte** (niveau 20, renvoie le grand coup). Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte rien.
+Quatre lieux, chacun au milieu de sa région : la cour d’entraînement, la forêt maudite, la crypte oubliée et le volcan. On entre avec un héros du niveau requis (1, 5, 10 ou 20), ou après avoir gagné le lieu précédent. Chacun a son décor et ses trois monstres, de plus en plus forts : au niveau d’entrée, mieux vaut être équipé. Toucher un lieu où un duel est en cours le reprend. Le niveau compte en combat : +2 PV par niveau jusqu’au 16, puis +1 jusqu’au 36, +1 dégât aux niveaux 8 et 16, et des techniques, une fois chacune par combat : **coup puissant** (niveau 5, dégâts doublés), **second souffle** (niveau 10, rend la moitié des PV), **riposte** (niveau 20, renvoie le grand coup). Avant le combat, tu **choisis ton héros**. Le duel se joue au tour par tour. Le monstre annonce son coup ; à toi de **frapper**, de **parer** le grand coup ou de boire une **potion** (les objets rares du sac en donnent davantage). Le duel se met en pause dès qu’un agent a besoin de toi, et ne rapporte ni pièce ni niveau.
+
+Les monstres des trois derniers lieux ont chacun une particularité, dite sous leur nom : **carapace** (les frappes font moitié moins), **craint la parade** (riposte doublée), **régénère** (sauf après un coup puissant ou une parade réussie), **insaisissable** (esquive une frappe sur trois). Une victoire accroche le **trophée** du lieu dans la taverne et donne au héros un **titre** : Recrue, Pisteur, Gardien, Tueur de dragon.
+
+### Boss de projet et lieux
+
+Quand la quête d’un agent résiste (un échec d’outil, ou plus de trois minutes), son monstre paraît sur la carte à côté de la terre du projet, avec un « ! » si l’agent est sans nouvelle ; le toucher ouvre la fiche. Chaque région libre a son lieu : le **marchand** au Lac (boutique), le **tableau des quêtes** aux Plaines (chronique), la **caravane** au Désert (bilan de la semaine) et le **panthéon** aux Montagnes (héros, titres, lieux conquis).
 
 ## Codex et Cursor
 

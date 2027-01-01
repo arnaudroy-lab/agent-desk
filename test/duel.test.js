@@ -128,3 +128,37 @@ test('la riposte ne part que sur un grand coup, qu’elle renvoie', () => {
   const after = playTurn(veteran('heavy', 20, { foeHp: 99 }), 'riposte', fixed(0));
   assert.deepEqual([after.fx.dealt, after.fx.taken, after.foeHp], [FOES[0].hit * 3, 0, 99 - FOES[0].hit * 3]);
 });
+
+const against = (trait, intent, extra = {}, random = fixed(0.9)) => ({ ...newDuel(1, random, undefined, [{ name: 'X', the: 'le x', cell: 0, hp: 100, hit: 5, trait }], 20), intent, ...extra });
+
+test('la carapace n’arrête que la moitié d’une frappe simple', () => {
+  assert.equal(playTurn(against('shell', 'rest'), 'strike', fixed(0)).fx.dealt, 4);
+  assert.equal(playTurn(against('shell', 'rest'), 'power', fixed(0)).fx.dealt, 16);
+  assert.equal(playTurn(against('shell', 'heavy'), 'parry', fixed(0)).fx.dealt, 10);
+});
+
+test('qui craint la parade reçoit le double de sa riposte', () => {
+  assert.equal(playTurn(against('parry', 'heavy'), 'parry', fixed(0)).fx.dealt, 20);
+  assert.equal(playTurn(against('parry', 'rest'), 'strike', fixed(0)).fx.dealt, 8);
+});
+
+test('qui régénère regagne 4 PV, sauf après un coup puissant ou une riposte, sans dépasser son maximum', () => {
+  const hurt = { foeHp: 50 };
+  assert.equal(playTurn(against('regen', 'rest', hurt), 'strike', fixed(0)).foeHp, 50 - 8 + 4);
+  assert.equal(playTurn(against('regen', 'rest', hurt), 'power', fixed(0)).foeHp, 50 - 16);
+  assert.equal(playTurn(against('regen', 'heavy', hurt), 'riposte', fixed(0)).foeHp, 50 - 15);
+  assert.equal(playTurn(against('regen', 'rest'), 'potion', fixed(0)).foeHp, 100);
+});
+
+test('l’insaisissable esquive une frappe sur trois, jamais la parade', () => {
+  assert.equal(playTurn(against('dodge', 'rest'), 'strike', fixed(0)).fx.dealt, 0);
+  assert.equal(playTurn(against('dodge', 'rest'), 'strike', fixed(0.5)).fx.dealt, 9);
+  assert.equal(playTurn(against('dodge', 'heavy'), 'parry', fixed(0)).fx.dealt, 10);
+});
+
+test('une parade réussie empêche aussi de régénérer, et le regain est dit', () => {
+  assert.equal(playTurn(against('regen', 'heavy', { foeHp: 50 }), 'parry', fixed(0)).foeHp, 40);
+  const healed = playTurn(against('regen', 'rest', { foeHp: 50 }), 'strike', fixed(0));
+  assert.match(healed.log, /Il regagne 4/);
+  assert.doesNotMatch(playTurn(against('regen', 'rest'), 'potion', fixed(0)).log, /regagne/);
+});

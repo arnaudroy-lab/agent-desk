@@ -526,3 +526,39 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 .world .arrow.north, .world .arrow.south { left: 50%; translate: -50% 0; width: 40px; height: 22px; }
 .world .arrow.north { top: 2px; }
 .world .arrow.south { bottom: 2px; }
+
+/* Le monstre d'une quête qui résiste, posé contre la terre de son projet. */
+.world .lair { position: absolute; z-index: 1; right: -26%; top: -8%; width: 62%; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; border: 0; background: none; pointer-events: auto; cursor: pointer; }
+.world .lair[hidden], .world .lair b[hidden] { display: none; }
+.world .lair canvas { width: 100%; aspect-ratio: 1; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px #e5484d); }
+.world .lair progress { width: 80%; height: 4px; accent-color: #e5484d; }
+.world .lair b { position: absolute; top: 0; right: 0; width: 14px; height: 14px; border-radius: 50%; background: #e5484d; color: #fff; font: 800 11px/14px ui-monospace, Menlo, monospace; text-align: center; }
+.minimap button.haunted { border-color: #e5484d; background: #5c2022; }
+.minimap button.haunted[aria-current="true"] { background: #e8e6df; box-shadow: 0 0 0 1px #e5484d; }
+.duel .monster .trait { position: absolute; top: 24.5%; left: 5%; width: 90%; text-align: center; font: 10px/1.3 ui-monospace, Menlo, monospace; color: #ffd08a; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+
+.room .arena-trophy { position: absolute; top: 7.5%; width: 9%; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; }
+.room .arena-trophy[hidden] { display: none; }
+.head .honor { grid-column: 2 / -1; margin: 0; color: #ffd08a; font-size: 12px; }
+.head .honor:empty { display: none; }
+
+/* Le lieu d'une région libre, posé sur sa clairière. */
+.world .site { position: absolute; width: 27%; translate: -50% -45%; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.world .site[hidden] { display: none; }
+.world .site canvas { width: 100%; aspect-ratio: 1; margin-bottom: -8%; }
+.world .site strong { position: relative; padding: 0 5px; background: #17120ed9; color: #ffd08a; font: 700 11px/1.5 ui-monospace, Menlo, monospace; white-space: nowrap; }
+/* Le panthéon couvre la carte, comme une fiche. */
+#tavern > .pantheon { order: -2; }
+.pantheon[hidden] { display: none; }
+#tavern.honoring .world, #tavern.honoring > .world-foot { display: none; }
+.pantheon { aspect-ratio: 1; display: flex; flex-direction: column; background: #17120e; color: #f4e6c8; }
+.pantheon .hall { flex: 1; overflow: auto; padding: 0 14px 14px; }
+.pantheon h2, .pantheon h3 { margin: 10px 0 6px; }
+.pantheon .duel-head { position: static; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; }
+.pantheon ul { list-style: none; margin: 0; padding: 0; }
+.pantheon li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.pantheon li canvas { width: 44px; height: 44px; }
+.pantheon small { display: block; color: #ffd08a; }
+.pantheon li canvas.missing { filter: grayscale(1) brightness(.5); }
+.duel .picker small.honor { color: #ffd08a; }
+#tavern .room small.honor { display: block; overflow: hidden; text-overflow: ellipsis; color: #ffd08a; font-size: 8px; line-height: 1.2; }

@@ -12,6 +12,8 @@ export const CATALOG = [
   { id: 'dragon', name: 'Dragon apprivoisé', price: 200, x: 50, y: 79, size: 11 },
 ];
 
+// Ce que rapporte un objet de butin à la vente.
+export const valueOf = (item) => VALUE[item.rarity] ?? 0;
 export const coinsOf = (quests) => quests.reduce((sum, quest) => sum + (VALUE[lootFor(quest)?.rarity] ?? 0), 0);
 
 export const DAILY_REWARD = 10;

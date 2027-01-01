@@ -1,5 +1,6 @@
 // La boutique dans la taverne : les achats s'y voient aussitôt sur les murs.
-import { CATALOG } from './shop.js';
+import { CATALOG, valueOf } from './shop.js';
+import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
 import { GEAR, SLOT_NAMES, drawGear, projectOf, wearerOf } from './gear.js';
 import { visible as readable } from './text.js';
 
@@ -22,6 +23,7 @@ export const dailyText = (quest) => (quest.done ? `✓ ${quest.title} · +${ques
 export function createShop({ box, el, button, post }) {
   let state = null;
   let showing = false;
+  let leave = null; // où revenir en fermant, quand on n'est pas entré par la taverne
   let visible = false;
   let agents = [];
   let giving = null; // l'objet pour lequel on choisit un héros
@@ -32,20 +34,26 @@ export function createShop({ box, el, button, post }) {
   shop.hidden = true;
   const purse = el('p', shop, '', 'purse');
   const daily = el('p', shop, '', 'daily');
-  let armory = false;
+  // Trois pages : les décorations, l'armurerie et le butin à vendre.
+  let page = 'decor';
+  let sellListed = '';
   const tabs = el('div', shop, '', 'tabs');
   const tab = (label, value) => button(tabs, label, '', () => {
-    armory = value;
+    page = value;
     giving = null;
     if (state) update();
   });
-  const pages = [[tab('Décorations', false), false], [tab('Armurerie', true), true]];
+  const pages = [[tab('Décorations', 'decor'), 'decor'], [tab('Armurerie', 'armory'), 'armory'], [tab('Butin', 'loot'), 'loot']];
   const list = el('ul', shop, '', 'wares');
-  el('p', shop, 'Chaque objet de butin rapporte : 1 pièce, 3 s’il est rare, 10 s’il est légendaire.', 'muted');
+  el('p', shop, 'Un objet de butin vendu rapporte : 1 pièce, 3 s’il est rare, 10 s’il est légendaire. Gardé, un objet rare donne une potion de plus en duel.', 'muted');
   // Sous la boutique, comme sous la carte.
   const foot = el('div', box, '', 'shop-foot');
   foot.hidden = true;
-  button(foot, '✕', 'shop-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
+  button(foot, '✕', 'shop-close', () => {
+    const back = leave;
+    show(false);
+    back?.();
+  }).setAttribute('aria-label', 'Revenir à la taverne');
 
   function decorate() {
     const room = box.querySelector('.room');
@@ -59,10 +67,52 @@ export function createShop({ box, el, button, post }) {
     }
   }
 
+  // Ce qui se vend : les objets d'après la mise en place, de tous les héros présents.
+  const sellables = () => agents.flatMap((agent) => bagOf(agent).filter((item) => item.sellable).map((item) => ({ agent, item })));
+
+  function showLoot() {
+    const items = sellables();
+    sellListed = JSON.stringify(items.map(({ agent, item }) => [agent.id, item.id]));
+    const sellAll = el('li', null);
+    el('span', sellAll, 'Les objets communs n’ont pas d’autre usage.');
+    // Compté par le serveur : il connaît aussi les communs des sessions fermées, que la salle ne montre pas.
+    const commons = state.commons ?? 0;
+    const all = button(sellAll, `Tout vendre (${commons})`, 'buy', async () => {
+      const answer = await post('/api/sell', { commons: true });
+      if (answer.coins === undefined) return;
+      state = answer;
+      update();
+    });
+    all.disabled = !commons;
+    const rows = items.map(({ agent, item }) => {
+      const row = el('li', null);
+      const canvas = el('canvas', row, '', 'ware');
+      canvas.width = canvas.height = CELL;
+      drawItem(canvas, item.kind);
+      const label = el('span', row, `${ITEMS[item.kind].name} ${RARITIES[item.rarity]}`);
+      // Un objet rare gardé sert en duel : c'est le choix, dit sur la ligne même.
+      el('small', label, `${readable(agent.name)} · ${readable(item.title)}${item.rarity === 'common' ? '' : ' · gardé, il donne une potion en duel'}`);
+      button(row, `Vendre · ${valueOf(item)} 🪙`, 'buy', async () => {
+        const answer = await post('/api/sell', { id: agent.id, started: item.id });
+        if (answer.coins === undefined) return;
+        state = answer;
+        update();
+      });
+      return row;
+    });
+    list.replaceChildren(sellAll, ...(rows.length ? rows : [el('li', null, 'Rien à vendre : une quête réussie dépose un objet.')]));
+  }
+
   function update() {
+    const armory = page === 'armory';
     purse.textContent = `🪙 ${state.coins} pièce${state.coins > 1 ? 's' : ''}`;
     daily.textContent = `Quête du jour : ${dailyText(state.quest)}`;
-    for (const [node, value] of pages) node.setAttribute('aria-pressed', String(armory === value));
+    for (const [node, value] of pages) node.setAttribute('aria-pressed', String(page === value));
+    if (page === 'loot') {
+      showLoot();
+      decorate();
+      return;
+    }
     // Un héros par projet, parmi les sessions en cours.
     const heroes = [...new Set(agents.filter((agent) => agent.status !== 'ended').map(projectOf))];
     listed = JSON.stringify(heroes);
@@ -125,6 +175,7 @@ export function createShop({ box, el, button, post }) {
 
   function show(on) {
     showing = on;
+    leave = null;
     shop.hidden = foot.hidden = !on;
     box.classList.toggle('shopping', on);
     if (on) load();
@@ -134,10 +185,16 @@ export function createShop({ box, el, button, post }) {
     render(present = []) {
       agents = present;
       // La liste des héros ouverte suit les sessions, sans se reconstruire à chaque message.
+      // Le butin vendu ou gagné se met à jour sans recharger la page.
+      if (showing && page === 'loot' && state && sellListed !== JSON.stringify(sellables().map(({ agent, item }) => [agent.id, item.id]))) update();
       if (showing && giving && state && listed !== JSON.stringify([...new Set(agents.filter((agent) => agent.status !== 'ended').map(projectOf))])) update();
       // Relu à chaque entrée dans la salle : le desk n'annonce pas les pièces gagnées.
       if (!box.hidden && !visible) load();
       visible = !box.hidden;
+    },
+    open(back) {
+      show(true);
+      leave = back ?? null;
     },
     get opened() {
       return showing;

@@ -1,13 +1,16 @@
 // La carte du monde : chaque projet est une terre, qui grandit avec les quêtes qu'on y réussit.
 import { drawSprite } from './sprite.js';
+import { landBoss, drawBoss } from './boss.js';
 import { visible } from './text.js';
 import { ARENAS, isOpen, stars } from './arenas.js';
-import { REGIONS, LAND_REGIONS, regionById, neighbor } from './regions.js';
+import { REGIONS, LAND_REGIONS, SITES, regionById, neighbor } from './regions.js';
 import { swipeStep, createWheelPager, createClickGuard } from './swipe.js';
 
 // Les huit clairières, aux mêmes places dans chaque région libre, en pourcentages.
 // Une terre garde sa place tant que les précédentes restent affichées.
 export const SPOTS = [[23, 23], [64, 19], [43, 43], [79, 48], [20, 56], [56, 66], [81, 76], [30, 79]].map(([x, y]) => ({ x, y }));
+// Les places de chaque région libre : là où un lieu tient le milieu, une terre de moins.
+const SLOTS = LAND_REGIONS.flatMap((region) => SPOTS.filter((spot) => !(regionById(region).site && spot === SPOTS[2])).map((spot) => ({ region, spot })));
 const TIERS = { camp: 'campement', village: 'village', castle: 'château' };
 export const tierOf = (quests) => (quests >= 25 ? 'castle' : quests >= 5 ? 'village' : 'camp');
 
@@ -22,9 +25,9 @@ export function regions(lands, agents) {
     if (!all.some((land) => land.name === name)) all.push({ name, quests: 0, heroes: present.filter((other) => projectOf(other) === name) });
   }
   // Faute de place : les terres habitées d'abord, puis les plus développées.
-  const kept = new Set([...all].sort((a, b) => Number(Boolean(b.heroes.length)) - Number(Boolean(a.heroes.length)) || b.quests - a.quests).slice(0, SPOTS.length * LAND_REGIONS.length));
+  const kept = new Set([...all].sort((a, b) => Number(Boolean(b.heroes.length)) - Number(Boolean(a.heroes.length)) || b.quests - a.quests).slice(0, SLOTS.length));
   const shown = all.filter((land) => kept.has(land))
-    .map((land, index) => ({ ...land, region: LAND_REGIONS[Math.floor(index / SPOTS.length)], spot: SPOTS[index % SPOTS.length] }));
+    .map((land, index) => ({ ...land, ...SLOTS[index] }));
   return { shown, hidden: all.length - shown.length };
 }
 
@@ -40,7 +43,7 @@ function paint(canvas, file, cell) {
   else sheet.addEventListener('load', draw, { once: true });
 }
 
-export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight, busy = () => false }) {
+export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight, visit, busy = () => false }) {
   // Ouvert si l'un des héros présents peut y entrer.
   const present = () => agents.filter((agent) => agent.status !== 'ended');
   const opened = (arena) => isOpen(arena.id, cleared(), Math.max(1, ...present().map((agent) => agent.pet?.level ?? 1)));
@@ -49,6 +52,8 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   let agents = [];
   let showing = false;
   let heroes = [];
+  let lairs = []; // les terres affichées, avec la place réservée à leur monstre
+  let shownLands = [];
   let signature = '';
   let ticks = 0;
 
@@ -69,6 +74,21 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     el('strong', node, arena.name);
     const info = el('span', node);
     return { arena, node, info };
+  });
+  // Les lieux des régions libres, sur la clairière du milieu.
+  const sites = SITES.map((site, cell) => {
+    const node = button(map, '', 'site', () => {
+      // La boutique prend la place de la carte ; les autres s'ouvrent par-dessus.
+      if (site.id === 'merchant') show(false);
+      visit(site.id);
+    });
+    node.style.left = `${SPOTS[2].x}%`;
+    node.style.top = `${SPOTS[2].y}%`;
+    const canvas = el('canvas', node);
+    canvas.width = canvas.height = LAND_CELL;
+    paint(canvas, 'sites.webp', cell);
+    el('strong', node, site.name);
+    return { site, node };
   });
   const places = el('div', map);
   // Ce qui change au fil des victoires : le dessin, lui, reste.
@@ -171,6 +191,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     // Dit sous la carte : posé dessus, le compte recouvrait une terre.
     title.textContent = hidden ? `${region.name} · +${hidden} terre${hidden > 1 ? 's' : ''} hors de la carte` : region.name;
     for (const { arena, node } of duels) node.hidden = arena.id !== region.arena;
+    for (const { site, node } of sites) node.hidden = site.id !== region.site;
     const focused = arrows.find(({ node }) => node === document.activeElement);
     for (const { dx, dy, node } of arrows) {
       const next = neighbor(here, dx, dy);
@@ -186,12 +207,14 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       point.node.setAttribute('aria-current', String(point.region.id === here));
       point.node.setAttribute('aria-label', `${point.region.name}${inhabited ? ', des héros y travaillent' : ''}`);
     }
+    shownLands = shown;
     const lying = shown.filter((land) => land.region === here);
     // Reconstruit seulement quand la carte change : un clic en cours n'est pas perdu.
     const next = here + JSON.stringify(lying.map((land) => [land.name, land.quests, land.heroes.map((hero) => [hero.id, hero.status, hero.pet?.stage])]));
-    if (next === signature) return;
+    if (next === signature) return hunt();
     signature = next;
     heroes = [];
+    lairs = [];
     places.replaceChildren(...lying.map((land) => {
       const node = el('div', null, '', 'land');
       node.style.left = `${land.spot.x}%`;
@@ -212,22 +235,58 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
         heroes.push({ canvas, agent });
       }
       if (land.heroes.length > 3) el('b', party, `+${land.heroes.length - 3}`);
+      const lair = button(node, '', 'lair', () => open(lair.dataset.agent));
+      const foe = el('canvas', lair);
+      foe.width = foe.height = 160;
+      const life = el('progress', lair);
+      life.max = 100;
+      const alarm = el('b', lair, '!');
+      lairs.push({ name: land.name, node: lair, canvas: foe, life, alarm, kind: null });
       return node;
     }));
+    hunt();
     draw(0);
+  }
+
+  // Les monstres changent avec le temps : ils sont mis à jour sur place, sans reconstruire la carte.
+  function hunt() {
+    const now = Date.now();
+    for (const lair of lairs) {
+      const boss = landBoss(shownLands.find((land) => land.name === lair.name)?.heroes ?? [], now);
+      lair.node.hidden = !boss;
+      lair.kind = boss?.kind ?? null;
+      if (!boss) continue;
+      lair.node.dataset.agent = boss.agentId;
+      lair.life.value = boss.hp;
+      lair.alarm.hidden = !boss.stuck;
+      lair.node.title = `${boss.name}${boss.stuck ? ' · agent bloqué' : ''}`;
+      lair.node.setAttribute('aria-label', `${lair.node.title}, ${visible(lair.name)}`);
+      drawBoss(lair.canvas, boss.kind, 0);
+    }
+    for (const point of points) {
+      const haunted = shownLands.some((land) => land.region === point.region.id && landBoss(land.heroes, now));
+      point.node.classList.toggle('haunted', haunted);
+      // Dit aussi aux lecteurs d'écran : la couleur seule ne suffit pas.
+      const label = point.node.getAttribute('aria-label').replace(', un monstre y rôde', '');
+      point.node.setAttribute('aria-label', haunted ? `${label}, un monstre y rôde` : label);
+    }
   }
 
   function draw(frame) {
     for (const { canvas, agent } of heroes) drawSprite(canvas, agent.status, frame, { ...spriteOptions(agent), mood: null });
+    for (const { canvas, kind } of lairs) if (kind) drawBoss(canvas, kind, frame);
   }
 
   return {
+    open: () => show(true),
     render(list) {
       agents = list;
       if (showing) update();
     },
     animate(frame) {
       if (!showing || box.hidden) return;
+      // Une quête devient un boss sans qu'aucun message n'arrive : il suffit qu'elle dure.
+      if (ticks % 20 === 0) hunt();
       draw(frame);
       // Une quête finie vient d'être enregistrée : la carte la rattrape sans qu'on la rouvre.
       if (++ticks % 40 === 0) load();

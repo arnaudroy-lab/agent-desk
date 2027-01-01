@@ -29,6 +29,15 @@ export function bossFor(agent, now) {
   return { kind, name: BOSSES[kind].name, hp };
 }
 
+const RANK = ['golem', 'goblin', 'dragon'];
+// Sur la carte, une terre ne montre qu'un monstre : celui d'un agent bloqué, sinon le plus coriace.
+export function landBoss(agents, now) {
+  return agents.map((agent) => {
+    const boss = bossFor(agent, now);
+    return boss && { ...boss, agentId: agent.id, stuck: Boolean(agent.stuck) };
+  }).filter(Boolean).sort((a, b) => b.stuck - a.stuck || RANK.indexOf(b.kind) - RANK.indexOf(a.kind))[0] ?? null;
+}
+
 const sheets = new Map();
 export function drawFoe(canvas, file, cell, frame) {
   if (!sheets.has(file)) sheets.set(file, Object.assign(new Image(), { src: file }));

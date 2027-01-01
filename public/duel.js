@@ -2,9 +2,9 @@
 // n'est pas enregistré : le desk récompense le travail des agents, pas le temps passé à jouer.
 import { drawSprite } from './sprite.js';
 import { drawFoe } from './boss.js';
-import { ARENAS, arenaById, isOpen, stars } from './arenas.js';
+import { ARENAS, arenaById, isOpen, stars, TRAITS } from './arenas.js';
 import { bagOf } from './loot.js';
-import { gearBonus } from './gear.js';
+import { gearBonus, projectOf } from './gear.js';
 import { visible } from './text.js';
 
 export const HERO_HP = 30;
@@ -69,10 +69,13 @@ export function playTurn(state, action, random = Math.random) {
   let damage = state.intent === 'rest' ? 0 : foe.hit * (state.intent === 'heavy' ? 3 : 1);
   if (skill) next.used = [...state.used, action];
   if (action === 'strike' || action === 'power') {
-    const dealt = (6 + state.strength + state.bonus.attack + Math.floor(random() * 3)) * (action === 'power' ? 2 : 1);
+    let dealt = (6 + state.strength + state.bonus.attack + Math.floor(random() * 3)) * (action === 'power' ? 2 : 1);
+    // La carapace et l'esquive ne gênent que la frappe simple.
+    if (action === 'strike' && foe.trait === 'shell') dealt = Math.ceil(dealt / 2);
+    if (action === 'strike' && foe.trait === 'dodge' && random() < 1 / 3) dealt = 0;
     next.foeHp -= dealt;
     fx.dealt = dealt;
-    next.log = action === 'power' ? `Coup puissant : ${dealt}.` : `Tu frappes : ${dealt}.`;
+    next.log = action === 'power' ? `Coup puissant : ${dealt}.` : dealt ? `Tu frappes : ${dealt}.` : `${capital(foe.the)} esquive.`;
   } else if (action === 'breath') {
     next.hp = Math.min(state.maxHp, next.hp + Math.round(state.maxHp / 2));
     fx.healed = next.hp - state.hp;
@@ -89,7 +92,7 @@ export function playTurn(state, action, random = Math.random) {
     next.log = 'Tu bois une potion.';
   } else if (state.intent === 'heavy') {
     damage = 0;
-    const dealt = 8 + state.strength + state.bonus.attack;
+    const dealt = (8 + state.strength + state.bonus.attack) * (foe.trait === 'parry' ? 2 : 1);
     next.foeHp -= dealt;
     fx.dealt = dealt;
     next.log = `Parade et riposte : ${dealt}.`;
@@ -103,6 +106,13 @@ export function playTurn(state, action, random = Math.random) {
     if (state.foe === state.foes.length - 1) return { ...next, foeHp: 0, over: 'won', log: `Victoire : ${foe.the} est à terre.` };
     const following = state.foes[state.foe + 1];
     return { ...next, foe: state.foe + 1, foeHp: following.hp, hp: Math.min(state.maxHp, next.hp + REST_BETWEEN), intent: nextIntent(random), log: `Vaincu ! Voici ${following.the}.` };
+  }
+  // Il se referme, sauf sous un coup qui porte vraiment.
+  const countered = action === 'power' || action === 'riposte' || (action === 'parry' && state.intent === 'heavy');
+  if (foe.trait === 'regen' && !countered) {
+    const regained = Math.min(foe.hp, next.foeHp + 4) - next.foeHp;
+    next.foeHp += regained;
+    if (regained) next.log += ` Il regagne ${regained}.`;
   }
   // Le bouclier ne rend jamais invincible : un coup qui porte fait au moins 1.
   if (damage) damage = Math.max(1, damage - state.bonus.guard);
@@ -174,6 +184,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
   const hero = side('fighter');
   const worn = el('small', hero.canvas.parentNode, '', 'worn');
   const foe = side('monster');
+  const trait = el('small', foe.canvas.parentNode, '', 'trait');
   // Les deux épées croisent le fer entre les combattants.
   const swords = el('div', arena, '', 'swords');
   const blade = (name) => {
@@ -193,7 +204,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
     const before = state;
     state = playTurn(state, action);
     if (state === before) return;
-    if (state.over === 'won') victory(arenaNow.id);
+    if (state.over === 'won') victory(arenaNow.id, champion.project);
     // Le vaincu est recopié avant le dessin : il tombe pendant que le suivant arrive.
     if (state.fx.killed) keepFallen();
     update();
@@ -293,7 +304,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
     const agent = agents.find((other) => other.id === id);
     if (!agent || needsAttention(agents) || !isOpen(target.id, cleared(), agent.pet?.level ?? 1)) return;
     arenaNow = target;
-    champion = { id: agent.id, name: visible(agent.name), options: spriteOptions(agent) };
+    champion = { id: agent.id, project: projectOf(agent), name: visible(agent.name), options: spriteOptions(agent) };
     last = agent.id;
     choosing = false;
     state = newDuel(potionsFor(bagOf(agent)), Math.random, gearBonus(agent.gear), arenaNow.foes, agent.pet?.level ?? 1);
@@ -305,7 +316,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
   // Reconstruit seulement quand la liste change : un clic en cours n'est pas perdu.
   function list() {
     const choices = heroChoices(agents, last);
-    const next = JSON.stringify([target.id, cleared(), choices.map((agent) => [agent.id, agent.name, agent.pet?.level, agent.gear])]);
+    const next = JSON.stringify([target.id, cleared(), choices.map((agent) => [agent.id, agent.name, agent.pet?.level, agent.gear, agent.title])]);
     if (next === listed) return;
     listed = next;
     heroes = [];
@@ -316,6 +327,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
       canvas.width = canvas.height = 128;
       const words = el('span', choice);
       el('strong', words, visible(agent.name));
+      if (agent.title) el('small', words, agent.title, 'honor');
       const level = agent.pet?.level ?? 1;
       choice.disabled = !isOpen(target.id, cleared(), level);
       const known = skillsFor(level).map((skill) => skill.name).join(', ');
@@ -359,6 +371,8 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
     if (chosen) state.bonus = gearBonus(chosen.gear);
     worn.textContent = heroText(state.level, state.bonus);
     foe.name.textContent = `${enemy.name} · ${state.foe + 1} sur ${state.foes.length}`;
+    const quirk = TRAITS[enemy.trait];
+    trait.textContent = quirk ? `${quirk.name} : ${quirk.hint}` : '';
     foe.life.max = enemy.hp;
     foe.life.value = state.foeHp;
     foe.count.textContent = `${state.foeHp} / ${enemy.hp}`;

@@ -58,3 +58,15 @@ test('un héros assez haut en niveau fait compter une victoire sans les précéd
   store.update('s1', 1e12);
   assert.equal(store.clear('volcano'), true);
 });
+
+test('chaque héros vainqueur garde le titre du lieu, même déjà gagné par un autre', async () => {
+  const path = temp();
+  const store = createPetStore({ path });
+  assert.equal(store.clear('yard', 'alpha'), true);
+  assert.equal(store.clear('yard', 'beta'), true);
+  assert.equal(store.clear('forest', 'alpha'), true);
+  assert.equal(store.clear('yard', '__proto__'), true);
+  await store.save();
+  const again = createPetStore({ path });
+  assert.deepEqual([again.titlesOf('alpha'), again.titlesOf('beta'), again.titlesOf('__proto__'), again.titlesOf('inconnu'), again.cleared()], [['yard', 'forest'], ['yard'], [], [], ['yard', 'forest']]);
+});

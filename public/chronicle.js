@@ -69,6 +69,11 @@ export function createChronicle({ box, el, button, post, before }) {
 
   return {
     close,
+    // Pour les lieux de la carte, qui ouvrent directement un onglet.
+    show(wanted) {
+      tab = wanted;
+      open();
+    },
     toggle: () => (box.hidden ? open() : close()),
     get opened() {
       return !box.hidden;

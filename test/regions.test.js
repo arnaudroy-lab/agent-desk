@@ -10,6 +10,10 @@ test('neuf régions, une par case, dont quatre à arène', () => {
   assert.deepEqual(LAND_REGIONS, ['village', 'plains', 'lake', 'desert', 'mountains']);
 });
 
+test('chaque région libre a son lieu, le village et les arènes n’en ont pas', () => {
+  assert.deepEqual(Object.fromEntries(REGIONS.filter((r) => r.site).map((r) => [r.id, r.site])), { mountains: 'hall', lake: 'merchant', desert: 'caravan', plains: 'board' });
+});
+
 test('on passe à la voisine, et rien ne bouge au bord du monde', () => {
   assert.deepEqual([neighbor('village', 1, 0), neighbor('village', -1, 0), neighbor('village', 0, -1), neighbor('village', 0, 1)], ['desert', 'lake', 'mountains', 'plains']);
   assert.deepEqual([neighbor('forest', -1, 0), neighbor('forest', 0, -1), neighbor('crypt', 1, 0), neighbor('crypt', 0, 1)], ['forest', 'forest', 'crypt', 'crypt']);

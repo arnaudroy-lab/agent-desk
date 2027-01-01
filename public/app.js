@@ -16,8 +16,10 @@ import { createWorld } from './world.js';
 import { bossFor, drawBoss } from './boss.js';
 import { unsentWins } from './arenas.js';
 import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
+import { valueOf } from './shop.js';
 import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear, projectOf } from './gear.js';
 import { createChronicle } from './chronicle.js';
+import { createPantheon } from './pantheon.js';
 
 const tilesBox = document.getElementById('tiles');
 const pagesBox = document.getElementById('pages');
@@ -31,7 +33,7 @@ const requestNodes = new Map(); // id de demande → formulaire, gardé pour ne 
 let agents = [];
 let owned = []; // les objets achetés, tels que le desk les annonce
 let cleared = []; // les lieux de duel déjà gagnés
-const won = new Set(); // gagnés ici, gardés tant que le desk ne les annonce pas
+const won = new Map(); // « lieu / héros » gagnés ici, gardés tant que le desk ne les a pas reçus
 let view = 'all';
 // La taverne remplace la grille sans toucher au filtre ni à la page.
 let inTavern = false;
@@ -387,6 +389,7 @@ function buildCard(id) {
   const level = el('p', rank, '', 'level');
   const progress = el('progress', rank);
   const name = el('h2', head);
+  const honor = el('p', head, '', 'honor');
   const project = el('p', head, '', 'project');
 
   const body = el('div', root, '', 'body');
@@ -503,7 +506,7 @@ function buildCard(id) {
   });
   return {
     id, root, aura, banner, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, end, failure, resume, command, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null, wear, equipList, equipSignature: null,
+    honor, reply, answer, context, bar, segments, usage, counters, actions, stop, force, end, failure, resume, command, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null, wear, equipList, equipSignature: null,
   };
 }
 
@@ -585,12 +588,14 @@ function renderBag(card, agent) {
   const items = bagOf(agent).slice(0, 24);
   card.lootTitle.textContent = `Sac de butin · ${items.length}`;
   // Reconstruit seulement quand le contenu change : un clic en cours n'est pas perdu.
-  const signature = items.map((item) => item.at).join();
+  const signature = items.map((item) => `${item.at}${item.sellable ? '+' : ''}`).join();
   if (signature === card.lootSignature) return;
   card.lootSignature = signature;
-  card.lootInfo.textContent = items.length ? 'Touche un objet pour voir d’où il vient.' : 'Une quête réussie y dépose un objet.';
+  card.lootInfo.textContent = items.length ? 'Touche un objet pour voir d’où il vient et ce qu’il vaut.' : 'Une quête réussie y dépose un objet.';
   const filled = items.map((item) => {
-    const words = `${ITEMS[item.kind].name} ${RARITIES[item.rarity]} : ${visible(item.title)}`;
+    // La valeur se lit ici : le choix est de vendre à la boutique ou de garder (une potion de duel pour un objet rare).
+    const worth = item.sellable ? ` · vaut ${valueOf(item)} 🪙 à la boutique` : ' · déjà encaissé';
+    const words = `${ITEMS[item.kind].name} ${RARITIES[item.rarity]} : ${visible(item.title)}${worth}`;
     const slot = button(card.slots, '', item.rarity, () => (card.lootInfo.textContent = words));
     slot.setAttribute('aria-label', words);
     slot.title = words;
@@ -636,10 +641,11 @@ let sending = false;
 async function sendWins() {
   if (sending) return;
   sending = true;
-  for (const arena of unsentWins(won, cleared)) {
-    const { ok } = await post('/api/victory', { arena });
-    if (!ok) break;
-    won.delete(arena);
+  for (const { arena, project } of unsentWins(won.values())) {
+    const { ok } = await post('/api/victory', { arena, project });
+    // Une victoire refusée ne doit pas retenir les suivantes.
+    if (!ok) continue;
+    won.delete(`${arena}/${project}`);
   }
   sending = false;
 }
@@ -682,6 +688,7 @@ function renderPanel() {
   card.banner.hidden = !celebration;
   if (celebration) card.banner.textContent = celebration.from ? 'Évolution !' : `Niveau ${celebration.level} !`;
   card.name.textContent = visible(agent.name);
+  card.honor.textContent = agent.title ?? '';
   const ours = agent.launched;
   card.badge.textContent = agent.status === 'waiting' && !ours ? `Attend dans ${appOf(agent)}` : STATUSES[agent.status].label;
   card.project.textContent = visible(`${agent.cwd.split('/').filter(Boolean).pop() ?? ''}${ours ? ' · ⌂ lancé ici' : ''}`);
@@ -1014,7 +1021,7 @@ function render() {
   }
   renderTiles();
   renderPanel();
-  tavern.render(agents, frame, inTavern);
+  tavern.render(agents, frame, inTavern, cleared);
   tellTavern(inTavern);
   duel.render(agents);
   world.render(agents);
@@ -1061,6 +1068,7 @@ addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape') {
     if (chronicle.opened) return chronicle.close();
+    if (pantheon.opened) return pantheon.close();
     if (newAgent.opened) return newAgent.close();
     return configBox.hidden ? close() : closeConfig();
   }
@@ -1130,12 +1138,18 @@ async function connect() {
 }
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
-const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, victory: (arena) => {
-  won.add(arena);
+const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, victory: (arena, project) => {
+  won.set(`${arena}/${project}`, { arena, project });
   sendWins();
 } });
 const shop = createShop({ box: document.getElementById('tavern'), el, button, post });
-const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start, busy: () => Boolean(selected) || team.opened || chronicle.opened || newAgent.opened || !configBox.hidden });
+const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start, visit: (site) => {
+  // Le marchand se quitte comme il se rejoint : par la carte.
+  if (site === 'merchant') shop.open(world.open);
+  else if (site === 'hall') pantheon.open();
+  else chronicle.show(site === 'caravan' ? 'week' : 'day');
+}, busy: () => Boolean(selected) || team.opened || chronicle.opened || newAgent.opened || pantheon.opened || !configBox.hidden });
+const pantheon = createPantheon({ box: document.getElementById('tavern'), el, button, spriteOptions, agents: () => agents, cleared: () => cleared });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
 const newAgent = createNewAgent({

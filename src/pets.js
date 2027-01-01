@@ -4,7 +4,8 @@ import { dirname } from 'node:path';
 import { progressFor } from '../public/levels.js';
 import { kindFor } from '../public/boss.js';
 import { TROPHIES, trophiesFor } from '../public/saga.js';
-import { CATALOG, DAILY_REWARD, coinsOf, dailyQuest } from '../public/shop.js';
+import { CATALOG, DAILY_REWARD, coinsOf, dailyQuest, valueOf } from '../public/shop.js';
+import { lootFor } from '../public/loot.js';
 import { SLOTS, bossesOf, gearById } from '../public/gear.js';
 import { isOpen } from '../public/arenas.js';
 
@@ -60,8 +61,15 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   // « @tavern » n'est pas une session : il est gardé à part pour ne pas entrer dans les totaux.
   const { '@tavern': saved, ...sessions } = load(path);
   const pets = new Map(Object.entries(sessions));
-  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, cleared: [], ...saved };
+  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, cleared: [], titles: {}, sold: {}, sales: 0, ...saved };
   let dirty = false;
+  // Le jour où la vente du butin a commencé : avant, un objet rapportait seul et ses pièces sont acquises.
+  if (tavern.sellFrom === undefined) {
+    tavern.sellFrom = now();
+    dirty = true;
+  }
+  // Après ce jour, un objet ne rapporte qu'à la vente : seuls les objets d'avant entrent dans les pièces d'une session.
+  const legacy = (quests) => quests.filter((quest) => quest.endedAt !== null && quest.endedAt < tavern.sellFrom);
 
   const pet = (id) => {
     if (!pets.has(id)) pets.set(id, { tokens: 0, slot: null });
@@ -110,8 +118,28 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   const bosses = () => [...pets.values()].reduce((sum, entry) => sum + (entry.bosses ?? bossesOf(entry.quests ?? [])), 0);
   // Rangé par projet : une session se ferme, son héros garderait sinon ses armes avec elle.
   const gearOf = (project) => (Object.hasOwn(tavern.gear, project) ? { ...tavern.gear[project] } : {});
+  const titlesOf = (project) => (Object.hasOwn(tavern.titles, project) ? [...tavern.titles[project]] : []);
   // Le plus haut niveau des héros : le desk juge lui-même si un lieu leur est ouvert.
   const bestLevel = () => [...pets.values()].reduce((best, entry) => Math.max(best, progressFor(entry.tokens, levels(entry.tool ?? 'claude')).level), 1);
+
+  // L'objet d'une quête s'il se vend encore : d'après la mise en place, et pas déjà vendu.
+  const sellable = (id, quest) => {
+    const item = lootFor(quest);
+    if (!item || item.at < tavern.sellFrom) return null;
+    return Object.hasOwn(tavern.sold, id) && tavern.sold[id].includes(quest.startedAt) ? null : item;
+  };
+  // Tous les communs qui se vendent, y compris ceux de sessions fermées dont le journal est gardé.
+  const commons = () => [...pets].flatMap(([id, entry]) => (entry.quests ?? []).filter((quest) => sellable(id, quest)?.rarity === 'common').map((quest) => [id, quest.startedAt]));
+
+  function sellOne(id, started) {
+    const quest = pets.get(id)?.quests?.find((entry) => entry.startedAt === started);
+    const item = quest && sellable(id, quest);
+    if (!item) return false;
+    (Object.hasOwn(tavern.sold, id) ? tavern.sold[id] : (tavern.sold[id] = [])).push(started);
+    tavern.sales += valueOf(item);
+    dirty = true;
+    return true;
+  }
 
   return {
     update(id, tokens, tool = 'claude', project) {
@@ -219,8 +247,8 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
 
     tavern() {
       const quest = today();
-      const earned = [...pets.values()].reduce((sum, entry) => sum + (entry.coins ?? coinsOf(entry.quests ?? [])), 0);
-      return { coins: earned + tavern.bonus - tavern.spent, owned: [...tavern.owned], bosses: bosses(), gear: structuredClone(tavern.gear), quest };
+      const earned = [...pets.values()].reduce((sum, entry) => sum + (entry.coins ?? coinsOf(legacy(entry.quests ?? []))), 0);
+      return { coins: earned + tavern.sales + tavern.bonus - tavern.spent, owned: [...tavern.owned], bosses: bosses(), gear: structuredClone(tavern.gear), quest, commons: commons().length };
     },
 
     buy(item) {
@@ -232,17 +260,36 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       return true;
     },
 
+    // Ce que le serveur dit de son butin à chaque héros : les objets vendus, et d'où l'on vend.
+    lootOf: (id) => ({ sold: Object.hasOwn(tavern.sold, id) ? [...tavern.sold[id]] : [], since: tavern.sellFrom }),
+
+    // Vend un objet du journal : seul un objet d'après la mise en place, réussi et pas déjà vendu, rapporte.
+    sell: (id, started) => sellOne(id, started),
+
+    // Tous les communs d'un coup, y compris ceux de sessions fermées dont le journal est gardé.
+    sellCommons() {
+      return commons().filter(([id, started]) => sellOne(id, started)).length;
+    },
+
     gearOf,
     owned: () => [...tavern.owned],
     cleared: () => [...tavern.cleared],
 
     // Un lieu ne compte que s'il était ouvert : par la victoire d'avant ou par le niveau d'un héros.
-    clear(id) {
-      if (!isOpen(id, tavern.cleared, bestLevel()) || tavern.cleared.includes(id)) return false;
-      tavern.cleared.push(id);
-      dirty = true;
+    // Un lieu déjà gagné donne encore son titre au nouveau vainqueur.
+    clear(id, project) {
+      if (!isOpen(id, tavern.cleared, bestLevel())) return false;
+      if (!tavern.cleared.includes(id)) {
+        tavern.cleared.push(id);
+        dirty = true;
+      }
+      if (typeof project === 'string' && project && project !== '__proto__' && !titlesOf(project).includes(id)) {
+        tavern.titles[project] = [...titlesOf(project), id];
+        dirty = true;
+      }
       return true;
     },
+    titlesOf,
 
     // « item » à null retire ce que l'emplacement portait.
     equip(project, slot, item) {
@@ -270,12 +317,12 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       const entry = pet(id);
       const known = new Set((entry.quests ?? []).map((quest) => quest.startedAt));
       entry.lands ??= tally(entry.quests ?? []);
-      entry.coins ??= coinsOf(entry.quests ?? []);
+      entry.coins ??= coinsOf(legacy(entry.quests ?? []));
       entry.bosses ??= bossesOf(entry.quests ?? []);
       // « countedUntil » survit au journal effacé : sans lui, une session encore ouverte recompterait tout.
       const added = quests.filter((quest) => !known.has(quest.startedAt) && !(quest.startedAt <= entry.countedUntil));
       tally(added, entry.lands);
-      entry.coins += coinsOf(added);
+      entry.coins += coinsOf(legacy(added));
       entry.bosses += bossesOf(added);
       entry.quests = quests;
       dirty = true;
@@ -284,7 +331,7 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       held.sort((a, b) => b.quests.at(-1).startedAt - a.quests.at(-1).startedAt);
       for (const old of held.slice(JOURNALS_MAX)) {
         old.lands ??= tally(old.quests);
-        old.coins ??= coinsOf(old.quests);
+        old.coins ??= coinsOf(legacy(old.quests));
         old.bosses ??= bossesOf(old.quests);
         old.countedUntil = Math.max(...old.quests.map((quest) => quest.startedAt));
         delete old.quests;

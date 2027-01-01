@@ -26,10 +26,16 @@ export function lootFor(quest) {
   // Comme sur la fiche de personnage, un sous-agent pèse dix actions : on en lance bien moins.
   const scores = [['scroll', explore], ['hammer', forge], ['sword', combat], ['banner', 10 * (quest.team ?? 0)]];
   const [kind] = scores.reduce((best, next) => (next[1] > best[1] ? next : best));
-  return { kind, rarity: rarityOf(quest), title: quest.title, at: quest.endedAt };
+  // « id » : le début de la quête, qui désigne l'objet dans le journal comme à la vente.
+  return { id: quest.startedAt, kind, rarity: rarityOf(quest), title: quest.title, at: quest.endedAt };
 }
 
-export const bagOf = (agent) => (agent.quests ?? []).map(lootFor).filter(Boolean).reverse();
+// Un objet vendu est noté par le serveur, pas dans le journal : le sac le retire, et son éventuelle potion de duel avec lui.
+// « since » sépare les objets déjà encaissés d'avant la vente de ceux qui se vendent ; sans lui, rien ne se vend.
+export const bagOf = (agent) => (agent.quests ?? []).map(lootFor).filter(Boolean)
+  .filter((item) => !agent.loot?.sold.includes(item.id))
+  .map((item) => ({ ...item, sellable: item.at >= (agent.loot?.since ?? Infinity) }))
+  .reverse();
 
 export const hasNewLoot = (agent) => Boolean(agent.unseen && agent.quests?.length && lootFor(agent.quests.at(-1)));
 

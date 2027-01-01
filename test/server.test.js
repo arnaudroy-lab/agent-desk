@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/regions.js', '/places.webp', '/region-forest.webp', '/region-mountains.webp', '/region-volcano.webp', '/region-lake.webp', '/region-desert.webp', '/region-yard.webp', '/region-plains.webp', '/region-crypt.webp', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/regions.js', '/places.webp', '/sites.webp', '/pantheon.js', '/trophies.webp', '/region-forest.webp', '/region-mountains.webp', '/region-volcano.webp', '/region-lake.webp', '/region-desert.webp', '/region-yard.webp', '/region-plains.webp', '/region-crypt.webp', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -338,10 +338,31 @@ test('les objets achetés accompagnent le flux, et une session sans dossier n’
 
 test('les victoires passent par l’API, jeton exigé, et le flux les annonce', async (t) => {
   const won = [];
-  const { port, server } = await setup(t, { victory: (arena) => arena === 'yard' && Boolean(won.push(arena)), cleared: () => [...won] });
+  const { port, server } = await setup(t, { victory: (arena) => arena === 'yard' && Boolean(won.push(arena)), cleared: () => [...won], titlesOf: (project) => (project === 'demo' ? ['yard'] : []) });
   const body = JSON.stringify({ arena: 'yard' });
   assert.equal((await call(port, '/api/victory', { headers: { 'content-type': 'application/json' }, body })).status, 401);
   const answer = await call(port, '/api/victory', { headers: { 'content-type': 'application/json', 'x-desk-token': TOKEN }, body });
   assert.deepEqual(JSON.parse(answer.body), { ok: true });
   assert.deepEqual(server.snapshot().cleared, ['yard']);
+});
+
+test('la vente du butin passe par l’API, jeton exigé, et ne touche qu’un objet désigné', async (t) => {
+  const sold = [];
+  const { port } = await setup(t, { tavern: () => ({ coins: 3 }), sell: (id, started) => sold.push([id, started]) > 0 && id === 's', sellCommons: () => 2 });
+  const ask = async (body, token = TOKEN) => call(port, '/api/sell', { headers: { 'content-type': 'application/json', ...(token && { 'x-desk-token': token }) }, body: JSON.stringify(body) });
+  assert.equal((await ask({ id: 's', started: 5 }, null)).status, 401);
+  assert.deepEqual(JSON.parse((await ask({ id: 's', started: 5 })).body), { ok: true, coins: 3 });
+  assert.deepEqual(sold, [['s', 5]]);
+  assert.deepEqual(JSON.parse((await ask({ id: 'autre', started: 5 })).body), { ok: false, coins: 3 });
+  assert.deepEqual(JSON.parse((await ask({ commons: true })).body), { ok: true, coins: 3 });
+  // Une date qui n'en est pas une n'atteint jamais le magasin.
+  sold.length = 0;
+  assert.deepEqual(JSON.parse((await ask({ id: 's', started: 'x' })).body), { ok: false, coins: 3 });
+  assert.deepEqual(sold, []);
+});
+
+test('chaque agent porte son butin vendu', async (t) => {
+  const { registry, server } = await setup(t, { lootOf: (id) => ({ sold: id === 's1' ? [1] : [], since: 9 }) });
+  registry.applyHook({ session_id: 's1', cwd: '/x/a', hook_event_name: 'SessionStart' });
+  assert.deepEqual(server.snapshot().agents[0].loot, { sold: [1], since: 9 });
 });
