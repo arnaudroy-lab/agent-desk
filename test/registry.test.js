@@ -250,3 +250,16 @@ test('une session seulement ouverte, sans travail demandé, n’est pas signalé
   registry.checkStuck();
   assert.equal(registry.get('s1').stuck, false);
 });
+
+test('un agent gardé reste affiché au-delà du délai, puis disparaît', () => {
+  let now = 0;
+  const registry = createRegistry({ now: () => now, endedTtlMs: 100 });
+  registry.applyHook({ hook_event_name: 'SessionEnd', session_id: 'g', cwd: '/x' });
+  registry.annotate('g', { keepUntil: 1000 });
+  now = 500;
+  registry.syncSessions([]);
+  assert.ok(registry.get('g'));
+  now = 1001;
+  registry.syncSessions([]);
+  assert.equal(registry.get('g'), undefined);
+});

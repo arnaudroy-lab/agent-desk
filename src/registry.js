@@ -143,6 +143,11 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
         agent.stuck = false;
         emit();
       }
+      // Reprise dans un terminal après la fin du processus : la session redevient un agent ordinaire.
+      if (agent.launched && !agent.launched.running && name === 'UserPromptSubmit') {
+        agent.launched = null;
+        agent.keepUntil = 0;
+      }
       // Codex et Cursor n'ont pas de journal lu par le desk : l'outil et la dernière réponse viennent des hooks.
       if (event.tool) {
         agent.tool = event.tool;
@@ -183,8 +188,10 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
       // Stop ne lève pas l'arrêt : un sous-agent en arrière-plan peut encore travailler.
       if (name === 'Stop' || name === 'Interrupt' || name === 'StopFailure') {
         Object.assign(changes, { status: 'idle', mood: name === 'Stop' ? 'done' : null });
-      } else if (name === 'SessionEnd') Object.assign(changes, { status: 'ended', stopRequested: false, mood: null });
-      else {
+      } else if (name === 'SessionEnd') {
+        // Le lanceur sait si le processus vit encore ; n'importe quel programme peut envoyer ce hook.
+        if (!agent.launched?.running) Object.assign(changes, { status: 'ended', stopRequested: false, mood: null });
+      } else {
         changes.status = 'working';
         // Un nouveau message rend caduque une demande d'arrêt restée sans effet.
         if (name === 'UserPromptSubmit' && !isTaskNotice(event)) changes.stopRequested = false;
@@ -266,14 +273,18 @@ export function createRegistry({ now = Date.now, endedTtlMs = 60000 } = {}) {
         const known = agents.has(session.sessionId);
         const agent = ensure(session.sessionId, session.cwd);
         agent.listed = true;
-        const changes = { pid: session.pid, cwd: session.cwd, status: STATUS_FROM_LIST[session.status] ?? 'idle' };
+        const changes = { pid: session.pid, cwd: session.cwd };
+        // Pour un agent lancé ici, les hooks et sa sortie disent mieux où il en est.
+        if (!agent.launched?.running) changes.status = STATUS_FROM_LIST[session.status] ?? 'idle';
         if (session.name) changes.name = session.name;
         else if (!known) changes.name = basename(session.cwd) || session.sessionId;
         changed = assign(agent, changes) || !known || changed;
       }
       for (const agent of agents.values()) {
+        if (agent.launched?.running) continue;
         if (agent.listed && !seen.has(agent.id)) changed = assign(agent, { status: 'ended' }) || changed;
-        if (agent.endedAt !== null && now() - agent.endedAt > endedTtlMs) {
+        // Un agent lancé par le desk reste un moment de plus, le temps de lire pourquoi il s'est arrêté.
+        if (agent.endedAt !== null && now() - agent.endedAt > endedTtlMs && !(agent.keepUntil > now())) {
           agents.delete(agent.id);
           changed = true;
         }
