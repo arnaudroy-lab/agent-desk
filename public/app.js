@@ -1,7 +1,9 @@
 import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } from './sprite.js';
 import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js';
 import { createTeamView, memberRow } from './team.js';
-import { cells, pageCount, needsYou, waitingPages } from './grid.js';
+import { cells, pageCount, gridPages, needsYou, waitingPages } from './grid.js';
+import { swipeStep, createWheelPager } from './swipe.js';
+import { createNewAgent, newAgentSlot, resumeCommand } from './new-agent.js';
 import { visible } from './text.js';
 import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
 import { createLevelWatch, partyStage } from './celebrate.js';
@@ -29,6 +31,8 @@ let view = 'all';
 let inTavern = false;
 let page = 0;
 let selected = null;
+// Agent qu'on vient de lancer : sa fiche s'ouvre dès qu'il apparaît.
+let wanted = null;
 // Un barème par outil ; le desk envoie les valeurs réglées.
 let levels = Object.fromEntries(Object.keys(LEVEL_TOOLS).map((tool) => [tool, DEFAULT_LEVELS]));
 let frame = 0;
@@ -159,7 +163,9 @@ function requestView(request) {
       decide({ type: 'answer', answers: Object.fromEntries(entries) });
     }));
   }
-  passButton();
+  // Sans terminal, « répondre dans Claude » n'existe pas : ne rien répondre vaut refus.
+  if (agents.find((a) => a.requests.some((r) => r.id === request.id))?.launched) el('p', box, 'Sans réponse, elle sera refusée au bout de 10 minutes.', 'muted');
+  else passButton();
   box.append(error);
   return box;
 }
@@ -207,6 +213,7 @@ function updateTile(tile, agent) {
   tile.root.style.setProperty('--project', badgeColor(agent.cwd));
   tile.root.style.setProperty('--context', agent.context ?? 0);
   tile.root.setAttribute('aria-pressed', String(selected === agent.id));
+  tile.root.dataset.launched = String(Boolean(agent.launched));
   tile.root.title = `${visible(agent.name)} : ${activityLabel(agent)} · ${gradeLabel(agent)}`;
   tile.name.textContent = visible(agent.name);
   // Compteur court : avec le nom de l'outil devant, le libellé complet était coupé sur la tuile.
@@ -225,6 +232,7 @@ function updateTile(tile, agent) {
   // La nouveauté prend la place du compteur, le temps de la fête.
   if (party) tile.meta.textContent = party.from ? 'Évolution !' : `Niveau ${party.level} !`;
   if (running) tile.root.title += ' · commande en arrière-plan';
+  if (agent.launched) tile.root.title += ' · lancé ici';
   const boss = bossFor(agent, Date.now());
   tile.boss.hidden = !boss;
   if (boss) {
@@ -246,13 +254,14 @@ const pageButtons = [];
 
 function renderTiles() {
   const list = view === 'need' ? agents.filter(needsYou) : agents;
-  const count = view === 'need' ? 1 : pageCount(agents);
+  const count = view === 'need' ? 1 : gridPages(agents);
   page = Math.min(page, count - 1);
   // « Tous » garde les places fixes, cases libres comprises ; « Besoin de toi » montre les agents à la suite.
   const slots = view === 'need' ? list : cells(agents, page);
   for (const id of tiles.keys()) if (!agents.some((a) => a.id === id)) tiles.delete(id);
+  const add = view === 'need' ? -1 : newAgentSlot(slots);
   const nodes = slots.map((agent, index) => {
-    if (!agent) return emptyCells[index];
+    if (!agent) return index === add ? newAgent.tile : emptyCells[index];
     if (!tiles.has(agent.id)) tiles.set(agent.id, tileView(agent.id));
     const tile = tiles.get(agent.id);
     try {
@@ -264,14 +273,22 @@ function renderTiles() {
   });
   setChildren(tilesBox, nodes);
   const waiting = waitingPages(agents);
-  tilesBox.hidden = inTavern;
+  gridBox.hidden = inTavern;
+  pageCountShown = count;
+  prevButton.hidden = nextButton.hidden = count < 2;
+  prevButton.disabled = page === 0;
+  nextButton.disabled = page === count - 1;
   // La salle accueille tout le monde d'un coup : pas de pages à tourner.
   pagesBox.hidden = inTavern || count < 2;
   setChildren(pagesBox, Array.from({ length: count }, (_, i) => {
-    pageButtons[i] ??= button(null, String(i + 1), '', () => {
-      page = i;
-      render();
-    });
+    if (!pageButtons[i]) {
+      pageButtons[i] = button(null, '', '', () => {
+        page = i;
+        render();
+      });
+      // Le point ne dit rien à un lecteur d'écran : le numéro reste dans son nom.
+      pageButtons[i].setAttribute('aria-label', `Grille ${i + 1}`);
+    }
     pageButtons[i].className = waiting.has(i) ? 'waiting' : '';
     pageButtons[i].setAttribute('aria-pressed', String(i === page));
     return pageButtons[i];
@@ -279,6 +296,51 @@ function renderTiles() {
   empty.hidden = inTavern || list.length > 0;
   empty.textContent = view === 'need' ? 'Personne n’a besoin de toi.' : 'Aucun agent en cours.';
 }
+
+const gridBox = document.getElementById('grid');
+const prevButton = document.getElementById('page-prev');
+const nextButton = document.getElementById('page-next');
+let pageCountShown = 1;
+
+// La grille arrive du côté du geste.
+function turnPage(step) {
+  const next = page + step;
+  if (!step || view !== 'all' || next < 0 || next >= pageCountShown) return;
+  page = next;
+  render();
+  tilesBox.animate?.([{ transform: `translateX(${step * 40}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 180, easing: 'ease-out' });
+}
+prevButton.onclick = () => turnPage(-1);
+nextButton.onclick = () => turnPage(1);
+
+let pressed = null;
+let swiped = false;
+gridBox.addEventListener('pointerdown', (event) => {
+  pressed = { x: event.clientX, y: event.clientY };
+  swiped = false;
+});
+addEventListener('pointerup', (event) => {
+  if (!pressed) return;
+  const step = swipeStep(event.clientX - pressed.x, event.clientY - pressed.y);
+  pressed = null;
+  swiped = step !== 0;
+  turnPage(step);
+});
+addEventListener('pointercancel', () => (pressed = null));
+// Le clic qui suit un glissement ne doit pas ouvrir la tuile sous le doigt.
+gridBox.addEventListener('click', (event) => {
+  if (!swiped) return;
+  swiped = false;
+  event.stopPropagation();
+  event.preventDefault();
+}, true);
+const wheelPage = createWheelPager();
+gridBox.addEventListener('wheel', (event) => {
+  if (pageCountShown < 2 || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+  // Sinon le navigateur y verrait un retour en arrière.
+  event.preventDefault();
+  turnPage(wheelPage(event.deltaX, event.deltaY));
+}, { passive: false });
 
 // La fiche est construite une fois par agent puis mise à jour, pour ne pas voler le focus ni la saisie.
 let card = null;
@@ -320,6 +382,14 @@ function buildCard(id) {
     error.textContent = result.ok ? '' : `Projet non ouvert : ${result.error ?? 'erreur inconnue'}`;
   });
   const activity = el('p', state.box, '', 'muted');
+  // Agents lancés par le desk : la cause d'un arrêt, puis la reprise dans un terminal.
+  const failure = el('pre', state.box, '', 'failure');
+  const resume = el('div', state.box, '', 'resume');
+  const command = el('code', resume);
+  button(resume, 'Reprendre dans un terminal', 'goto', async (event) => {
+    const copied = await navigator.clipboard?.writeText(command.textContent).then(() => true, () => false);
+    event.target.textContent = copied ? '✓ Commande copiée' : 'Copie la commande ci-dessus';
+  });
   const helpers = section('Sous-agents');
   const helperList = el('ul', helpers.box, '', 'members');
   button(helpers.box, 'Équipe', 'team-open', () => team.open(id, agents));
@@ -402,6 +472,7 @@ function buildCard(id) {
   showField(false);
   const actions = el('span', bottom, '', 'actions');
   const stop = button(actions, 'Arrêter', 'stop', () => post('/api/stop', { sessionId: id }));
+  const end = button(actions, 'Terminer', 'end', () => post('/api/end', { sessionId: id }));
   const force = button(actions, 'Arrêt forcé', 'force', async () => {
     if (!confirm(`Couper le processus de « ${name.textContent} » ? Le travail en cours sera perdu.`)) return;
     const result = await post('/api/force-stop', { sessionId: id });
@@ -409,7 +480,7 @@ function buildCard(id) {
   });
   return {
     id, root, aura, banner, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
-    reply, answer, context, bar, segments, usage, counters, actions, stop, force, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null,
+    reply, answer, context, bar, segments, usage, counters, actions, stop, force, end, failure, resume, command, helpers, helperList, sprites: [], background, backgroundList, hero, bars, trophies, quests, questList, fight, monster, life, lootTitle, slots, lootInfo, lootSignature: null,
   };
 }
 
@@ -545,11 +616,16 @@ function renderPanel() {
   card.banner.hidden = !celebration;
   if (celebration) card.banner.textContent = celebration.from ? 'Évolution !' : `Niveau ${celebration.level} !`;
   card.name.textContent = visible(agent.name);
-  card.badge.textContent = agent.status === 'waiting' ? `Attend dans ${appOf(agent)}` : STATUSES[agent.status].label;
-  card.project.textContent = visible(agent.cwd.split('/').filter(Boolean).pop() ?? '');
+  const ours = agent.launched;
+  card.badge.textContent = agent.status === 'waiting' && !ours ? `Attend dans ${appOf(agent)}` : STATUSES[agent.status].label;
+  card.project.textContent = visible(`${agent.cwd.split('/').filter(Boolean).pop() ?? ''}${ours ? ' · ⌂ lancé ici' : ''}`);
   card.status.textContent = `${activityLabel(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · fini ${ago(agent.finishedAt)}` : ''}`;
   card.cwd.textContent = visible(agent.cwd);
   card.activity.textContent = visible(agent.activity);
+  card.failure.hidden = !ours?.error;
+  card.failure.textContent = visible(ours?.error ?? '');
+  card.resume.hidden = !ours || ours.running;
+  if (ours) card.command.textContent = resumeCommand(agent.cwd, agent.id);
 
   // Les finis restent listés, grisés, à la suite de ceux qui travaillent.
   const party = [...agent.helpers, ...(agent.departed ?? [])];
@@ -600,13 +676,13 @@ function renderPanel() {
   }
 
   // Un agent ne peut recevoir un texte que pendant qu'il travaille.
-  const listening = ['working', 'waiting', 'permission', 'question', 'reply'].includes(agent.status);
+  const listening = ours ? ours.running : ['working', 'waiting', 'permission', 'question', 'reply'].includes(agent.status);
   // Au repos le bouton reste là, atténué : absent, on le cherche ; le champ dit pourquoi il est fermé.
   card.talk.hidden = agent.status === 'ended';
   card.talk.classList.toggle('off', !listening);
   if (agent.status === 'ended') card.tell.hidden = true;
   card.input.disabled = card.submit.disabled = !listening;
-  card.input.placeholder = listening ? 'Dis-lui quoi faire ensuite' : `Au repos : écris-lui dans ${appOf(agent)}`;
+  card.input.placeholder = ours ? (listening ? 'Écris-lui à tout moment' : 'Agent terminé') : listening ? 'Dis-lui quoi faire ensuite' : `Au repos : écris-lui dans ${appOf(agent)}`;
   // Il attend une réponse : le champ s'ouvre seul, une fois, sans voler le focus aux mises à jour suivantes.
   const held = agent.requests.find((request) => request.kind === 'reply');
   if (held && card.opened !== held.id) {
@@ -618,7 +694,8 @@ function renderPanel() {
   card.actions.hidden = agent.status === 'ended';
   card.stop.disabled = agent.status === 'stopping' || agent.status === 'idle';
   card.stop.textContent = agent.status === 'stopping' ? 'Arrêt au prochain outil' : 'Arrêter';
-  card.force.hidden = !agent.pid;
+  card.force.hidden = ours ? !ours.running : !agent.pid;
+  card.end.hidden = !ours?.running;
 
   const nodes = agent.requests.map((request) => {
     if (!requestNodes.has(request.id)) requestNodes.set(request.id, requestView(request));
@@ -638,6 +715,7 @@ function renderPanel() {
 const configBox = document.getElementById('config');
 let heroes = [];
 const closeConfig = () => {
+  newAgent.close();
   configBox.hidden = true;
   heroes = [];
   configBox.replaceChildren();
@@ -754,6 +832,7 @@ function hooksPane() {
 }
 
 function openConfig() {
+  newAgent.close();
   if (!configBox.hidden) return closeConfig();
   chronicle.close();
   team.close();
@@ -859,6 +938,11 @@ function selectNext(step) {
 function render() {
   const pending = new Set(agents.flatMap((a) => a.requests.map((r) => r.id)));
   for (const id of requestNodes.keys()) if (!pending.has(id)) requestNodes.delete(id);
+  if (wanted && agents.some((a) => a.id === wanted)) {
+    const id = wanted;
+    wanted = null;
+    return window.deskOpen(id);
+  }
   renderTiles();
   renderPanel();
   tavern.render(agents, frame, inTavern);
@@ -908,10 +992,16 @@ addEventListener('keydown', (event) => {
   }
   if (event.key === 'Escape') {
     if (chronicle.opened) return chronicle.close();
+    if (newAgent.opened) return newAgent.close();
     return configBox.hidden ? close() : closeConfig();
   }
   // Les flèches servent aussi à écrire et à choisir une option : on les laisse alors au formulaire.
-  if (event.target.matches?.('input, textarea, select') || !selected || !configBox.hidden) return;
+  if (event.target.matches?.('input, textarea, select') || !configBox.hidden || newAgent.opened) return;
+  // Sans fiche ouverte, les flèches tournent les grilles.
+  if (!selected) {
+    if (!inTavern && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) turnPage(event.key === 'ArrowRight' ? 1 : -1);
+    return;
+  }
   if (event.key === 'ArrowRight') selectNext(1);
   if (event.key === 'ArrowLeft') selectNext(-1);
 });
@@ -944,6 +1034,11 @@ const shop = createShop({ box: document.getElementById('tavern'), el, button, po
 const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id) });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
+const newAgent = createNewAgent({
+  box: document.getElementById('launch'), el, button, post,
+  opening: () => { team.close(); chronicle.close(); closeConfig(); close(); },
+  launched: (id) => { wanted = id; render(); },
+});
 connect();
 
 setInterval(() => {

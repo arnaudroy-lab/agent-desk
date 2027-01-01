@@ -34,7 +34,11 @@
 <p id="banner" hidden>Lien périmé ou desk arrêté : dans le terminal du desk, appuie sur Entrée et ouvre le nouveau lien.</p>
 <div id="layout">
   <main>
-    <div id="tiles"></div>
+    <div id="grid">
+      <button id="page-prev" class="side" aria-label="Grille précédente" hidden>‹</button>
+      <div id="tiles"></div>
+      <button id="page-next" class="side" aria-label="Grille suivante" hidden>›</button>
+    </div>
     <nav id="pages" hidden></nav>
     <p id="empty" hidden></p>
     <section id="tavern" hidden></section>
@@ -43,6 +47,7 @@
   <aside id="config" hidden></aside>
   <aside id="team" hidden></aside>
   <aside id="chronicle" hidden></aside>
+  <aside id="launch" hidden></aside>
 </div>
 <script type="module" src="app.js"></script>
 </html>

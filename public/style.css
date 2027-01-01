@@ -54,8 +54,13 @@ main { flex: 1 1 320px; max-width: 760px; min-width: 0; }
 .tile[data-stage="master"] canvas { filter: drop-shadow(0 0 5px #ffe9a8); }
 .tile[aria-pressed="true"] { outline: 2px solid #e6e8ec; outline-offset: 2px; }
 
-#pages { display: flex; justify-content: center; gap: 6px; }
-#pages button.waiting { border-color: #f2912b; background: #3a2610; }
+/* Un point par grille, comme sur l'écran 4 pouces : le courant s'allonge, celui qui attend est cerclé d'orange.
+   La zone cliquable reste plus grande que le point. */
+#pages { display: flex; justify-content: center; margin-top: 6px; }
+#pages button { display: grid; place-items: center; min-width: 22px; height: 22px; margin: 0; padding: 0 4px; border: 0; background: none; }
+#pages button::before { content: ''; width: 8px; height: 8px; border-radius: 4px; background: #454954; transition: width 180ms ease-out; }
+#pages button.waiting::before { width: 14px; background: #3a2610; border: 2px solid #f2912b; }
+#pages button[aria-pressed="true"]::before { width: 28px; background: #e8e6df; }
 /* La fiche : un panneau sombre qui glisse depuis la droite. La couleur de l'état ne sert qu'aux repères. */
 #panel { --accent: #8b93a1; --mono: ui-monospace, "SF Mono", Menlo, monospace; position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto;
   background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font-family: var(--mono); font-size: 13px; animation: slide-in 220ms ease-out; }
@@ -410,3 +415,30 @@ header .hold select { padding: 5px 2px; }
 /* « Aller au projet » : le même dessin que les boutons du bas de la fiche. */
 #panel .goto { margin: 2px 0 0; min-height: 32px; padding: 0 12px; border: 1px solid #454954; border-radius: 3px; background: transparent; font: 700 11px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
 #panel .goto:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Flèches posées sur les bords : la grille garde toute sa largeur. */
+#grid { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#grid .side { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); width: 16px; height: 56px; margin: 0; padding: 0; font-size: 22px; line-height: 1; background: #252b37e6; }
+#grid .side:disabled { visibility: hidden; }
+/* Quand il y a des flèches, la grille leur fait de la place : posées dessus, elles mordraient les tuiles. */
+#grid:has(.side:not([hidden])) { padding: 0 20px; }
+#page-prev { left: 0; }
+#page-next { right: 0; }
+#tiles .add { aspect-ratio: 1; min-width: 0; margin: 0; padding: 4px; border: 2px dashed #353c4b; border-radius: 12px; background: transparent; color: #8b93a1; font: 700 11px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; }
+#tiles .add:hover { border-color: #f0953c; color: #f0953c; }
+.tile[data-launched="true"]::after { content: '⌂'; position: absolute; top: 4px; right: 8px; font-size: 13px; color: #f0953c; }
+#launch { position: fixed; z-index: 6; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); overflow: auto; padding: 16px; background: #0b0c0f; border-left: 1px solid #2a2d35; box-shadow: -18px 0 40px #0009; font: 13px ui-monospace, "SF Mono", Menlo, monospace; animation: slide-in 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) { #launch { animation-duration: 1ms; } }
+#launch label { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #8b93a1; }
+#launch select, #launch textarea { width: 100%; min-width: 0; background: #16181d; color: #f4f6fb; border: 1px solid #454954; border-radius: 3px; padding: 8px 10px; font: inherit; text-transform: none; letter-spacing: 0; }
+#launch textarea { resize: vertical; }
+#launch .warning:not(:empty) { margin-top: 14px; padding: 8px 12px; border: 1px solid #f0953c; border-radius: 3px; }
+#launch .warning .path { font-weight: 700; overflow-wrap: anywhere; }
+#panel .failure { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; color: #ff8b8e; }
+#panel .resume code { display: block; margin: 8px 0 4px; overflow-wrap: anywhere; user-select: all; }
+#panel .bar .end { background: transparent; }
+/* Un agent lancé ici a un bouton de plus : sans resserrer, « Arrêt forcé » sort de l'écran. */
+.bar:has(.end:not([hidden])) { gap: 6px; padding-left: 10px; padding-right: 10px; }
+.bar:has(.end:not([hidden])) .actions { gap: 6px; }
+.bar:has(.end:not([hidden])) button { min-width: 0; padding: 0 5px; letter-spacing: .02em; }
+.bar:has(.end:not([hidden])) .back { width: 36px; }

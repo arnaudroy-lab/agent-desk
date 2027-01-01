@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cells, pageCount, needsYou, waitingPages, companions, bubbleText, companionCards } from '../public/grid.js';
+import { cells, pageCount, gridPages, needsYou, waitingPages, companions, bubbleText, companionCards } from '../public/grid.js';
 
 const agent = (id, slot, status = 'idle', requests = []) => ({ id, slot, status, requests });
 
@@ -92,4 +92,10 @@ test('la fête parle à la place du « Terminé », jamais à la place d’une d
   assert.equal(cards[1].party.from, 'apprentice');
   const asking = [{ ...agent('a', 0, 'permission', [{ kind: 'permission', toolName: 'Bash', toolInput: {} }]), name: 'a', cwd: '/a' }];
   assert.equal(companionCards(asking, new Set(), parties).cards[0].said, 'Autoriser Bash ?');
+});
+
+test('une grille de plus s’ouvre quand toutes les cases sont prises', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => agent(`a${i}`, i));
+  assert.deepEqual([0, 15, 16, 17, 32].map((n) => gridPages(many(n))), [1, 1, 2, 2, 3]);
+  assert.equal(gridPages([agent('loin', 20)]), 2);
 });

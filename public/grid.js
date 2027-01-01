@@ -26,6 +26,13 @@ export function cells(agents, page) {
 
 export const pageCount = (agents) => Math.max(1, ...positions(agents).map(([slot]) => Math.floor(slot / PAGE_SIZE) + 1));
 
+// Toutes les cases prises : une grille de plus, pour y trouver « Nouvel agent ».
+export function gridPages(agents) {
+  const count = pageCount(agents);
+  const full = Array.from({ length: count }, (_, i) => cells(agents, i)).every((grid) => grid.every(Boolean));
+  return full ? count + 1 : count;
+}
+
 export const waitingPages = (agents) => new Set(positions(agents)
   .filter(([, agent]) => agent.requests.length || agent.status === 'waiting')
   .map(([slot]) => Math.floor(slot / PAGE_SIZE)));
