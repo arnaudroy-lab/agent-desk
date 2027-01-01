@@ -18,6 +18,8 @@ import { startBoard, isBoardPath, createBoardLink, startLink, newRun } from '../
 import { createPanel, isPanelPath } from '../src/panel.js';
 import { TOOLS, addToolHooks, removeToolHooks } from '../src/install-tools.js';
 import { createHookManager } from '../src/hook-manager.js';
+import { createFolderStore } from '../src/folders.js';
+import { createLauncher } from '../src/launcher.js';
 
 // Un autre port sert aux essais : les hooks installés, eux, visent toujours 4517.
 const PORT = Number(process.env.AGENT_DESK_PORT ?? 4517);
@@ -27,6 +29,7 @@ const SETTINGS = join(CLAUDE_DIR, 'settings.json');
 const HOME = process.env.AGENT_DESK_HOME ?? join(homedir(), '.agent-desk');
 const PETS = join(HOME, 'pets.json');
 const DESK_SETTINGS = join(HOME, 'desk.json');
+const FOLDERS = join(HOME, 'folders.json');
 
 async function start() {
   // En mémoire seulement : un agent ne doit pas pouvoir le relire pour s'autoriser.
@@ -36,13 +39,29 @@ async function start() {
   const paths = { claude: SETTINGS, ...Object.fromEntries(Object.entries(TOOLS).map(([tool, { path }]) => [tool, path])) };
   const hooks = createHookManager({ paths, url: HOOK_URL, node: process.execPath, relay: RELAY });
   const store = createPetStore({ path: PETS, levels: (tool) => settings.levels[tool] });
-  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
+  const folders = createFolderStore({ path: FOLDERS });
+  const launcher = createLauncher({ registry });
+  // Le desk ne propose que des dossiers où il a déjà vu travailler un agent.
+  const seen = new Set();
+  registry.onChange(() => {
+    for (const { cwd } of registry.list()) {
+      if (!cwd || seen.has(cwd)) continue;
+      seen.add(cwd);
+      folders.see(cwd).catch((error) => console.error(`Dossier non retenu : ${error.message}`));
+    }
+  });
+  // Sans les hooks, un agent lancé resterait muet et ses autorisations seraient toutes refusées.
+  const canLaunch = async () => (await hooks.list()).some((h) => h.tool === 'claude' && h.state === 'installed');
+  const server = await startServer({ launcher, folders, canLaunch, port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
     usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item), openFolder: openProject });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {
     const panel = createPanel({ run: newRun(), snapshot: server.snapshot, handler: server.handler, controls: server.controls, holdSeconds: () => settings.holdSeconds });
     startLink(createBoardLink({ path: settings.panel, render: panel.frame, onCommand: panel.command, onSent: panel.sent }));
   }
+  // Quitter le desk termine les agents qu'il a lancés ; un signal seul n'émet pas « exit ».
+  process.on('exit', () => launcher.killAll());
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(0));
   startPolling(registry);
   startTracker(registry, createUsageReader({ root: join(CLAUDE_DIR, 'projects') }), store);
   const printLink = () => console.log(`Agent Desk : ${server.url}/#code=${server.createCode()}`);

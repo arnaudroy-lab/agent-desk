@@ -59,7 +59,7 @@ function buildOutput({ kind, event }, decision) {
   };
 }
 
-export function createHookHandler({ registry, pending, hasViewers, onChange = () => {}, holdSeconds = () => 0 }) {
+export function createHookHandler({ registry, pending, hasViewers, onChange = () => {}, holdSeconds = () => 0, isLaunched = () => false, onPassed = () => {} }) {
   const messages = new Map(); // session → texte en attente de livraison
   const forget = (sessionId) => { if (messages.delete(sessionId)) onChange(); };
   const queued = (sessionId) => messages.get(sessionId) ?? null;
@@ -103,8 +103,14 @@ export function createHookHandler({ registry, pending, hasViewers, onChange = ()
     return { abort: () => pending.abandon(id) };
   }
 
-  function handle(event, respond) {
+  function handle(event, answer) {
     const { hook_event_name: name, tool_name: tool, session_id: session } = event;
+    // Sans terminal, une demande que le desk ne tranche pas n'a personne d'autre pour le faire.
+    let immediate = true;
+    const respond = name === 'PermissionRequest' && isLaunched(session) ? (output) => {
+      answer(output);
+      if (!output.hookSpecificOutput) onPassed(session, tool, event.tool_input, { immediate });
+    } : answer;
     if (!isValid(event)) {
       respond({});
       return { abort() {} };
@@ -130,8 +136,11 @@ export function createHookHandler({ registry, pending, hasViewers, onChange = ()
     } else if (hasViewers() && name === 'PreToolUse' && tool === QUESTION_TOOL) {
       return hold('question', event, respond);
     } else if (hasViewers() && name === 'PermissionRequest' && tool !== QUESTION_TOOL) {
-      return hold('permission', event, respond);
-    } else if (hasViewers() && name === 'Stop' && holdSeconds() && !event.agent_id && !registry.get(session)?.stopRequested) {
+      const held = hold('permission', event, respond);
+      immediate = false;
+      return held;
+    // Un agent lancé par le desk s'écoute à tout moment : le retenir retarderait justement ses messages.
+    } else if (hasViewers() && name === 'Stop' && holdSeconds() && !isLaunched(session) && !event.agent_id && !registry.get(session)?.stopRequested) {
       return hold('reply', event, respond, holdSeconds() * 1000);
     }
     respond(output);

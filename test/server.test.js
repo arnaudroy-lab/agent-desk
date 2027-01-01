@@ -234,3 +234,60 @@ test('ouvrir un projet : le chemin vient du desk, jamais de la requête', async 
   assert.deepEqual(await ask({ sessionId: 'inconnu' }), { ok: false });
   assert.deepEqual(opened, ['/x/boutique']);
 });
+
+function launchDouble({ approved = false, ready = true } = {}) {
+  const calls = [];
+  const launcher = {
+    owns: (id) => id === 'mine',
+    launch: (...a) => (calls.push(['launch', ...a]), { ok: true, sessionId: 'mine' }),
+    send: (...a) => (calls.push(['send', ...a]), true),
+    end: (...a) => (calls.push(['end', ...a]), true),
+    kill: (...a) => (calls.push(['kill', ...a]), { ok: true }),
+  };
+  const folders = {
+    list: async () => [{ id: 1, path: '/x/blog', approved }],
+    resolve: async (id) => (id === 1 ? { ok: true, path: '/x/blog', approved } : { ok: false, error: 'dossier introuvable' }),
+    approve: async (id) => (calls.push(['approve', id]), true),
+  };
+  return { calls, launcher, folders, canLaunch: async () => ready };
+}
+
+const api = async (port, path, body) => JSON.parse((await call(port, path, { headers: auth, body })).body);
+
+test('sans les hooks Claude, rien n’est lancé', async (t) => {
+  const double = launchDouble({ approved: true, ready: false });
+  const { port } = await setup(t, double);
+  assert.deepEqual(await api(port, '/api/launch', { folderId: 1, prompt: 'a' }), { ok: false, error: 'hooks Claude non installés' });
+  assert.equal((await api(port, '/api/folders', {})).ready, false);
+  assert.deepEqual(double.calls, []);
+});
+
+test('un dossier se lance après approbation, jamais par un chemin venu de la page', async (t) => {
+  const double = launchDouble();
+  const { port } = await setup(t, double);
+  assert.deepEqual(await api(port, '/api/launch', { folderId: 1, prompt: 'a', path: '/etc', cwd: '/etc' }), { ok: false, needsApproval: true, path: '/x/blog' });
+  assert.deepEqual(double.calls, []);
+  assert.equal((await api(port, '/api/launch', { folderId: 2, prompt: 'a' })).ok, false);
+  assert.deepEqual(await api(port, '/api/launch', { folderId: 1, prompt: 'a', approve: true, cwd: '/etc' }), { ok: true, sessionId: 'mine' });
+  assert.deepEqual(double.calls, [['approve', 1], ['launch', '/x/blog', 'a']]);
+});
+
+test('message, fin et arrêt forcé d’un agent lancé passent par le lanceur', async (t) => {
+  const double = launchDouble();
+  const forced = [];
+  const { port, registry } = await setup(t, { ...double, forceStop: async (id) => (forced.push(id), { ok: true }) });
+  registry.applyHook({ hook_event_name: 'Stop', session_id: 'mine', cwd: '/x' });
+  await api(port, '/api/stop', { sessionId: 'mine' });
+  assert.equal((await api(port, '/api/message', { sessionId: 'mine', text: 'suite' })).ok, true);
+  assert.equal((await api(port, '/api/message', { sessionId: 'autre', text: 'suite' })).ok, false);
+  await api(port, '/api/end', { sessionId: 'mine' });
+  await api(port, '/api/force-stop', { sessionId: 'mine' });
+  await api(port, '/api/force-stop', { sessionId: 'autre' });
+  assert.deepEqual(double.calls, [['send', 'mine', 'suite'], ['end', 'mine'], ['kill', 'mine']]);
+  assert.deepEqual(forced, ['autre']);
+});
+
+test('les routes de lancement exigent le jeton', async (t) => {
+  const { port } = await setup(t, launchDouble());
+  for (const path of ['/api/folders', '/api/launch', '/api/end']) assert.equal((await call(port, path, { body: {} })).status, 401);
+});

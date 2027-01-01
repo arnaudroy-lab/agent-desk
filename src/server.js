@@ -18,6 +18,8 @@ const FILES = {
   '/team.js': ['team.js', 'text/javascript'],
   '/text.js': ['text.js', 'text/javascript'],
   '/grid.js': ['grid.js', 'text/javascript'],
+  '/swipe.js': ['swipe.js', 'text/javascript'],
+  '/new-agent.js': ['new-agent.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/levelup.css': ['levelup.css', 'text/css'],
   '/saga.js': ['saga.js', 'text/javascript'],
@@ -80,10 +82,12 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, openFolder, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, openFolder, launcher, folders, canLaunch = async () => false, now = Date.now }) {
   const viewers = new Set();
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
-  const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
+  const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds, isLaunched: (id) => Boolean(launcher?.owns(id)), onPassed: (...passed) => launcher.refuse(...passed) });
+  // Les processus lancés par le desk ne figurent pas forcément dans la liste des sessions.
+  const force = (id) => (launcher?.owns(id) ? launcher.kill(id) : forceStop(id));
   let host;
   const adapters = createAdapters();
   // Le lien finit dans l'historique du navigateur, lisible par un agent :
@@ -133,7 +137,21 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
 
   const actions = {
     '/api/decide': (body) => ({ ok: handler.decide(body.id, body.decision) }),
-    '/api/message': (body) => ({ ok: handler.message(body.sessionId, body.text) }),
+    '/api/message': (body) => ({ ok: launcher?.owns(body.sessionId) ? launcher.send(body.sessionId, body.text) : handler.message(body.sessionId, body.text) }),
+    '/api/folders': async () => (folders ? { ok: true, ready: await canLaunch(), folders: await folders.list() } : { ok: false }),
+    // La page ne donne qu'un numéro : le chemin est celui que le desk a lui-même enregistré.
+    '/api/launch': async (body) => {
+      if (!launcher || !folders) return { ok: false };
+      if (!(await canLaunch())) return { ok: false, error: 'hooks Claude non installés' };
+      const folder = await folders.resolve(body.folderId);
+      if (!folder.ok) return folder;
+      if (!folder.approved) {
+        if (body.approve !== true) return { ok: false, needsApproval: true, path: folder.path };
+        await folders.approve(body.folderId);
+      }
+      return launcher.launch(folder.path, body.prompt);
+    },
+    '/api/end': (body) => ({ ok: Boolean(launcher?.end(body.sessionId)) }),
     '/api/settings': async (body) => ({ ok: await setHold(body.holdSeconds) }),
     '/api/levels': async (body) => {
       const ok = await settings.setLevels(body.tool, body.levels);
@@ -163,7 +181,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       const agent = registry.get(body.sessionId);
       return agent && openFolder ? openFolder(agent) : { ok: false };
     },
-    '/api/force-stop': (body) => forceStop(body.sessionId),
+    '/api/force-stop': (body) => force(body.sessionId),
     '/api/seen': (body) => {
       registry.markSeen(body.sessionId);
       return { ok: true };
@@ -237,7 +255,7 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
         // Pour la carte branchée en USB, qui décide sans passer par HTTP.
         handler,
         // Les mêmes actions que les routes /api, pour l'écran 4 pouces.
-        controls: { setHold, forceStop, markSeen: (id) => registry.markSeen(id) },
+        controls: { setHold, forceStop: force, markSeen: (id) => registry.markSeen(id) },
         close: () => new Promise((done) => {
           server.close(done);
           server.closeAllConnections();

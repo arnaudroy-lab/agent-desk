@@ -394,3 +394,33 @@ test('une réponse qui finit par une question la signale, pour un Oui ou Non en 
   assert.equal(asked('Tu veux quoi ? Moi je continue.'), undefined);
   assert.equal(asked(undefined), undefined);
 });
+
+test('un agent lancé par le desk n’est pas retenu en fin de tour, ses autorisations oui', () => {
+  const pending = createPending();
+  const handler = createHookHandler({ registry: createRegistry(), pending, hasViewers: () => true, holdSeconds: () => 60, isLaunched: (id) => id === 'lancé' });
+  let answered;
+  handler.handle({ hook_event_name: 'Stop', session_id: 'lancé', cwd: '/x' }, (output) => (answered = output));
+  assert.deepEqual(answered, {});
+  assert.equal(pending.list().length, 0);
+  handler.handle({ hook_event_name: 'PermissionRequest', session_id: 'lancé', cwd: '/x', tool_name: 'Bash', tool_input: {} }, () => {});
+  assert.deepEqual(pending.list().map((i) => i.kind), ['permission']);
+  pending.releaseWhere(() => true);
+});
+
+test('le desk signale les demandes d’un agent lancé qu’il laisse sans décision', () => {
+  const passed = [];
+  let viewers = false;
+  const pending = createPending();
+  const handler = createHookHandler({ registry: createRegistry(), pending, hasViewers: () => viewers, isLaunched: (id) => id === 'lancé', onPassed: (...a) => passed.push(a) });
+  const event = { hook_event_name: 'PermissionRequest', session_id: 'lancé', cwd: '/x', tool_name: 'Bash', tool_input: { command: 'a' } };
+  handler.handle(event, () => {});
+  handler.handle({ ...event, session_id: 'ailleurs' }, () => {});
+  assert.deepEqual(passed, [['lancé', 'Bash', { command: 'a' }, { immediate: true }]]);
+  viewers = true;
+  handler.handle(event, () => {});
+  handler.decide(pending.list()[0].id, { type: 'allow' });
+  assert.equal(passed.length, 1);
+  handler.handle(event, () => {});
+  pending.releaseWhere(() => true);
+  assert.deepEqual(passed[1], ['lancé', 'Bash', { command: 'a' }, { immediate: false }]);
+});
