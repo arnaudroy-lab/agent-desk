@@ -90,11 +90,14 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     return [head(readable, 'Question'), ...helper, ...questions, ...more];
   }
 
+  // Lancé ici, le desk tient le processus lui-même, sans attendre de connaître son numéro.
+  const canForce = (agent) => (agent.launched ? agent.launched.running : Boolean(agent.pid) && agent.status !== 'ended');
+
   function detailLines(agent) {
     const { pet, reply, detail } = agent;
     const canStop = !['ended', 'idle', 'stopping'].includes(agent.status);
     const out = [['D', keyOf(agent), line(STATUSES[agent.status].label.toUpperCase()), pet ? `NIV. ${pet.level} · ${Math.floor((pet.into / pet.needed) * 100)} %` : '',
-      pet ? percent(pet.into / pet.needed) : -1, line(agent.cwd.split('/').filter(Boolean).pop() ?? '', 40), canStop ? 1 : 0, agent.pid && agent.status !== 'ended' ? 1 : 0]];
+      pet ? percent(pet.into / pet.needed) : -1, line(agent.cwd.split('/').filter(Boolean).pop() ?? '', 40), canStop ? 1 : 0, canForce(agent) ? 1 : 0]];
     if (agent.requests.length) out.push(...requestLines(agent.requests[0], agent.requests.length));
     out.push(['S', 'ÉTAT'], ['B', line(`${activityOf(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · fini ${ago(agent.finishedAt)}` : ''}`)],
       ['M', line(agent.cwd)], ['M', line(agent.activity)]);
@@ -186,7 +189,7 @@ export function createPanel({ run, snapshot, handler, controls, holdSeconds, now
     if (verb === 'KILL') {
       // La confirmation se fait sur la fiche : on n'accepte que l'agent qu'elle montre.
       const agent = byKey(target);
-      if (agent && agent.id === shown && agent.pid) controls.forceStop(agent.id);
+      if (agent && agent.id === shown && canForce(agent)) controls.forceStop(agent.id);
       return;
     }
     const request = opened()?.requests[0];

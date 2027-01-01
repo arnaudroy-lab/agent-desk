@@ -193,3 +193,14 @@ test('une tuile dit quel boss affronte le héros et sa vie', () => {
   const { lines } = desk(agent({ quests: [fight] }), agent({ id: 'zz' }));
   assert.deepEqual(of(lines(), 'A').map((line) => line[16]), ['goblin,100', '-']);
 });
+
+test('un agent lancé ici se coupe de force même avant que son processus soit connu', () => {
+  const launched = (running) => agent({ pid: null, launched: { running, error: null } });
+  for (const [running, flag] of [[true, '1'], [false, '0']]) {
+    const { lines, send, calls } = desk(launched(running));
+    send('SHOW', 'abcdef12');
+    assert.equal(of(lines(), 'D')[0][7], flag);
+    send('KILL', 'abcdef12');
+    assert.equal(calls.filter((c) => c[0] === 'kill').length, running ? 1 : 0);
+  }
+});

@@ -2,7 +2,7 @@ import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } f
 import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js';
 import { createTeamView, memberRow } from './team.js';
 import { cells, pageCount, gridPages, needsYou, waitingPages } from './grid.js';
-import { swipeStep, createWheelPager } from './swipe.js';
+import { swipeStep, createWheelPager, createClickGuard } from './swipe.js';
 import { createNewAgent, newAgentSlot, resumeCommand } from './new-agent.js';
 import { visible } from './text.js';
 import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
@@ -316,23 +316,22 @@ prevButton.onclick = () => turnPage(-1);
 nextButton.onclick = () => turnPage(1);
 
 let pressed = null;
-let swiped = false;
+const clickGuard = createClickGuard();
 gridBox.addEventListener('pointerdown', (event) => {
   pressed = { x: event.clientX, y: event.clientY };
-  swiped = false;
+  clickGuard.swipe(0);
 });
 addEventListener('pointerup', (event) => {
   if (!pressed) return;
   const step = swipeStep(event.clientX - pressed.x, event.clientY - pressed.y);
   pressed = null;
-  swiped = step !== 0;
+  clickGuard.swipe(step);
   turnPage(step);
 });
 addEventListener('pointercancel', () => (pressed = null));
 // Le clic qui suit un glissement ne doit pas ouvrir la tuile sous le doigt.
 gridBox.addEventListener('click', (event) => {
-  if (!swiped) return;
-  swiped = false;
+  if (!clickGuard.swallows(event)) return;
   event.stopPropagation();
   event.preventDefault();
 }, true);
@@ -678,13 +677,13 @@ function renderPanel() {
   }
 
   // Un agent ne peut recevoir un texte que pendant qu'il travaille.
-  const listening = ours ? ours.running : ['working', 'waiting', 'permission', 'question', 'reply'].includes(agent.status);
+  const listening = ours ? ours.running && !ours.ending : ['working', 'waiting', 'permission', 'question', 'reply'].includes(agent.status);
   // Au repos le bouton reste là, atténué : absent, on le cherche ; le champ dit pourquoi il est fermé.
   card.talk.hidden = agent.status === 'ended';
   card.talk.classList.toggle('off', !listening);
   if (agent.status === 'ended') card.tell.hidden = true;
   card.input.disabled = card.submit.disabled = !listening;
-  card.input.placeholder = ours ? (listening ? 'Écris-lui à tout moment' : 'Agent terminé') : listening ? 'Dis-lui quoi faire ensuite' : `Au repos : écris-lui dans ${appOf(agent)}`;
+  card.input.placeholder = ours ? (listening ? 'Écris-lui à tout moment' : ours.ending ? 'Il termine…' : 'Agent terminé') : listening ? 'Dis-lui quoi faire ensuite' : `Au repos : écris-lui dans ${appOf(agent)}`;
   // Il attend une réponse : le champ s'ouvre seul, une fois, sans voler le focus aux mises à jour suivantes.
   const held = agent.requests.find((request) => request.kind === 'reply');
   if (held && card.opened !== held.id) {
@@ -698,6 +697,7 @@ function renderPanel() {
   card.stop.textContent = agent.status === 'stopping' ? 'Arrêt au prochain outil' : 'Arrêter';
   card.force.hidden = ours ? !ours.running : !agent.pid;
   card.end.hidden = !ours?.running;
+  card.end.disabled = Boolean(ours?.ending);
 
   const nodes = agent.requests.map((request) => {
     if (!requestNodes.has(request.id)) requestNodes.set(request.id, requestView(request));
@@ -998,7 +998,7 @@ addEventListener('keydown', (event) => {
     return configBox.hidden ? close() : closeConfig();
   }
   // Les flèches servent aussi à écrire et à choisir une option : on les laisse alors au formulaire.
-  if (event.target.matches?.('input, textarea, select') || !configBox.hidden || newAgent.opened) return;
+  if (event.target.matches?.('input, textarea, select') || !configBox.hidden || newAgent.opened || chronicle.opened) return;
   // Sans fiche ouverte, les flèches tournent les grilles.
   if (!selected) {
     if (!inTavern && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) turnPage(event.key === 'ArrowRight' ? 1 : -1);

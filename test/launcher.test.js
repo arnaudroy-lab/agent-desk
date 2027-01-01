@@ -236,3 +236,10 @@ test('on sait avant de créer un dossier si le lancement sera refusé', () => {
   for (let i = 0; i < 4; i++) launcher.launch('/x', 'a');
   assert.equal(launcher.refusal('bonjour'), 'quatre agents au plus');
 });
+
+test('« Terminer » se voit tout de suite, avant la fin du processus', () => {
+  const { launcher, registry } = setup();
+  const { sessionId } = launcher.launch('/x', 'a');
+  launcher.end(sessionId);
+  assert.equal(registry.get(sessionId).launched.ending, true);
+});

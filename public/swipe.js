@@ -22,3 +22,17 @@ export function createWheelPager(now = Date.now) {
     return Math.sign(total);
   };
 }
+
+// Le clic qui suit un glissement ne doit rien ouvrir. Entrée et Espace produisent aussi un clic,
+// reconnaissable à son compteur nul : lui doit toujours passer.
+export function createClickGuard() {
+  let swiped = false;
+  return {
+    swipe: (step) => (swiped = step !== 0),
+    swallows(event) {
+      const swallow = swiped && event.detail !== 0;
+      swiped = false;
+      return swallow;
+    },
+  };
+}

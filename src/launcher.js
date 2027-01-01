@@ -22,7 +22,8 @@ export function createLauncher({ registry, spawn = nodeSpawn, env = process.env,
 
   const show = (id) => {
     const agent = agents.get(id);
-    registry.annotate(id, { launched: { running: agent.running, error: agent.error } });
+    // « ending » : « Terminer » est demandé mais le processus vit encore, on ne peut plus lui écrire.
+    registry.annotate(id, { launched: { running: agent.running, error: agent.error, ...(agent.running && !agent.open && { ending: true }) } });
   };
 
   const clean = (text) => {
@@ -159,6 +160,7 @@ export function createLauncher({ registry, spawn = nodeSpawn, env = process.env,
       if (!agent?.running || !agent.open) return false;
       agent.open = false;
       agent.child.stdin.end();
+      show(id);
       return true;
     },
     kill(id) {
