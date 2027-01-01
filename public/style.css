@@ -164,6 +164,9 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
   :root { --grid: clamp(360px, calc(100vh - 190px), 560px); }
   body { display: flex; flex-direction: column; height: 100vh; }
   #stats { max-width: var(--grid); flex: none; }
+  /* La fiche couvre le bord droit de la fenêtre : sans cette limite, les boutons de l'en-tête partent dessous.
+     560 px et non --grid, qui rétrécit avec la hauteur et ferait passer l'en-tête sur deux lignes. */
+  header { max-width: 560px; }
   #layout { flex: 1; min-height: 0; flex-wrap: nowrap; align-items: stretch; }
   /* La marge intérieure laisse la place au contour de la tuile choisie, que le défilement couperait. */
   main { flex: 0 1 calc(var(--grid) + 8px); min-height: 0; overflow: auto; margin: -4px; padding: 4px; }
