@@ -9,21 +9,22 @@ export const tileOrder = (agents) => [...agents].sort((a, b) => group(a) - group
 export async function refresh(registry, reader, store) {
   const agents = tileOrder(registry.list());
   const slots = store.place(agents.map((agent) => agent.id));
-  for (const { id, tool } of agents) {
+  for (const { id, tool, cwd } of agents) {
+    const project = cwd?.split('/').filter(Boolean).pop();
     const saga = store.record(id, registry.takeDeeds(id));
     registry.restoreQuests(id, store.quests(id));
     // Une quête encore ouverte n'est pas gardée : après un redémarrage, sa fin passerait peut-être inaperçue.
     store.keepQuests(id, registry.get(id)?.quests.filter((quest) => quest.endedAt !== null) ?? []);
     // Codex et Cursor : pas de journal à lire, leurs compteurs arrivent par les hooks.
     if (tool && tool !== 'claude') {
-      registry.annotate(id, { pet: store.add(id, registry.takeTokens(id), tool), saga, slot: slots[id] });
+      registry.annotate(id, { pet: store.add(id, registry.takeTokens(id), tool, project), saga, slot: slots[id] });
       continue;
     }
     const { tokens, context, detail, reply } = await reader.read(id);
     // La taille de la fenêtre n'est pas dans le journal : au-delà de 200 000, c'est forcément 1 million.
     const contextSize = context > 200000 ? 1_000_000 : 200_000;
     registry.annotate(id, {
-      pet: store.update(id, tokens),
+      pet: store.update(id, tokens, 'claude', project),
       saga,
       context: context / contextSize,
       contextTokens: context,

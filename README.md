@@ -68,6 +68,11 @@ La grille reste visible à côté de la fiche, et la fenêtre s'élargit le temp
 - **Alertes :** quand un agent demande une autorisation, pose une question ou t’attend, l’app Mac envoie une notification et joue un petit air 8 bits. Les deux se désactivent dans le menu du clic droit. macOS demande ton accord à la première alerte.
 - **Agent sans nouvelle :** un agent au travail qui ne donne plus signe de vie depuis 10 minutes est marqué « ⚠ sans nouvelle » et déclenche la même alerte. Une commande très longue le déclenche aussi : le desk ne peut pas la distinguer d’un blocage.
 - **Chronique du jour (📜) :** les quêtes, les projets et les trophées depuis minuit. Elle se lit dans les journaux, limités aux 50 dernières quêtes de chaque session.
+La chronique a deux autres onglets :
+
+- **Semaine :** une image des sept derniers jours (héros, quêtes réussies, niveaux gagnés, boss vaincus), à copier pour la partager. Aucun nom de projet ni titre de quête n’y figure.
+- **Conso :** les tokens d’entrée et de sortie par jour, par projet et par outil. Le suivi commence à l’installation de cette version.
+
 ### Fiche de personnage
 
 <p align="center"><img src="docs/images/fiche-personnage.png" width="360" alt="Fiche d’un agent : classe Forgeron, quatre caractéristiques, trophées et journal des quêtes"></p>
@@ -111,6 +116,12 @@ Une quête qui résiste fait paraître un **boss** : un golem au-delà de 3 minu
 <p align="center"><img src="docs/images/rpg-butin.webp" width="455" alt="Le sac de butin d’une fiche : une épée rare, un marteau et deux parchemins"></p>
 
 Chaque quête réussie dépose un objet dans le sac du héros, selon ce qu’il a surtout fait : **parchemin** (lectures), **marteau** (modifications), **épée** (commandes) ou **étendard** (sous-agents). L’objet est rare s’il a fallu vaincre un golem ou un gobelin, légendaire contre un dragon. Le sac s’ouvre depuis la fiche, et un petit sac près du héros signale un butin pas encore regardé.
+
+### Boutique et quête du jour
+
+Le bouton 🪙 de la taverne ouvre la boutique. Chaque objet de butin rapporte des pièces (1, 3 s’il est rare, 10 s’il est légendaire) et reste dans le sac. Les pièces achètent des décorations posées dans la salle.
+
+Chaque jour a sa **quête du jour** (par exemple trois quêtes réussies sur un même projet), qui rapporte 10 pièces de plus. Elle se lit dans la boutique et dans la chronique.
 
 ### Carte du monde
 

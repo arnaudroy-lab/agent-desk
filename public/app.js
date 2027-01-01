@@ -6,6 +6,7 @@ import { visible } from './text.js';
 import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
 import { createLevelWatch, partyStage } from './celebrate.js';
 import { createAlertWatch } from './alerts.js';
+import { createShop } from './shop-view.js';
 import { createTavern } from './tavern.js';
 import { createDuel } from './duel.js';
 import { createWorld } from './world.js';
@@ -423,6 +424,14 @@ function tellApp(shown) {
   if (shown === panelShown) return;
   panelShown = shown;
   window.webkit?.messageHandlers?.desk?.postMessage({ panel: shown });
+}
+
+// La taverne a une rangée de boutons en plus de la salle : l'app Mac allonge son popup le temps de la voir.
+let tavernShown = null;
+function tellTavern(shown) {
+  if (shown === tavernShown) return;
+  tavernShown = shown;
+  window.webkit?.messageHandlers?.desk?.postMessage({ tavern: shown });
 }
 
 // Le panneau glisse hors de l'écran avant d'être vidé. La durée suit celle du CSS.
@@ -849,8 +858,10 @@ function render() {
   renderTiles();
   renderPanel();
   tavern.render(agents, frame, inTavern);
+  tellTavern(inTavern);
   duel.render(agents);
   world.render(agents);
+  shop.render();
   document.getElementById('tavern-open').setAttribute('aria-pressed', String(inTavern));
 
   const waits = (a) => a.requests.length > 0 || a.status === 'waiting';
@@ -925,6 +936,7 @@ async function connect() {
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
 const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id) });
+const shop = createShop({ box: document.getElementById('tavern'), el, button, post });
 const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id) });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;

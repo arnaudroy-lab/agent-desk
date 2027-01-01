@@ -2,7 +2,9 @@ import { readFileSync, renameSync } from 'node:fs';
 import { mkdir, writeFile, rename } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { progressFor } from '../public/levels.js';
+import { kindFor } from '../public/boss.js';
 import { TROPHIES, trophiesFor } from '../public/saga.js';
+import { CATALOG, DAILY_REWARD, coinsOf, dailyQuest } from '../public/shop.js';
 
 // Le barème par défaut est celui d'agents-deck ; il se règle depuis le desk (voir public/levels.js).
 export { progressFor };
@@ -35,10 +37,28 @@ const tally = (quests, lands = {}) => {
   return lands;
 };
 
+// Le jour local, et non UTC : « aujourd'hui » doit changer à minuit chez l'utilisateur.
+export const dayOf = (at) => {
+  const date = new Date(at);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+};
+// Les derniers jours, du plus ancien à aujourd'hui. Reculer par date évite les pièges du changement d'heure.
+const lastDays = (count, at) => Array.from({ length: count }, (_, i) => {
+  const date = new Date(at);
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() - (count - 1 - i));
+  return dayOf(date);
+});
+const DAYS_KEPT = 31;
+const ranked = (totals) => [...totals].map(([name, tokens]) => ({ name, tokens })).sort((a, b) => b.tokens - a.tokens);
+
 // Des compteurs, des places et le journal des quêtes : de chaque message, seulement le titre.
 const JOURNALS_MAX = 100;
 export function createPetStore({ path, levels = () => undefined, now = Date.now }) {
-  const pets = new Map(Object.entries(load(path)));
+  // « @tavern » n'est pas une session : il est gardé à part pour ne pas entrer dans les totaux.
+  const { '@tavern': saved, ...sessions } = load(path);
+  const pets = new Map(Object.entries(sessions));
+  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], ...saved };
   let dirty = false;
 
   const pet = (id) => {
@@ -46,19 +66,96 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
     return pets.get(id);
   };
 
+  // Ce qui a été gagné depuis la dernière lecture, rangé au jour où on le voit.
+  const spend = (entry, gained) => {
+    const today = dayOf(now());
+    (entry.days ??= {})[today] = (entry.days[today] ?? 0) + gained;
+    const oldest = lastDays(DAYS_KEPT, now())[0];
+    for (const day of Object.keys(entry.days)) if (day < oldest) delete entry.days[day];
+  };
+
+  const advance = (id, tokens, tool, project, counted) => {
+    const entry = pet(id);
+    if (tokens > entry.tokens) {
+      if (project) Object.assign(entry, { project, tool });
+      if (counted || entry.tokens > 0) spend(entry, tokens - entry.tokens);
+      entry.tokens = tokens;
+      dirty = true;
+    }
+    return { tokens: entry.tokens, ...progressFor(entry.tokens, levels(tool)) };
+  };
+
+  // Les sessions avec ce qu'elles ont consommé sur la période.
+  const spent = (days) => [...pets.values()].map((entry) => ({ entry, gained: days.reduce((sum, day) => sum + (entry.days?.[day] ?? 0), 0) }))
+    .filter(({ gained }) => gained > 0);
+
+  // La quête du jour : l'état affiché, et la récompense versée une fois.
+  const today = () => {
+    const day = dayOf(now());
+    const quests = [...pets.values()].flatMap((entry) => entry.quests ?? []).filter((quest) => quest.endedAt !== null && dayOf(quest.endedAt) === day);
+    const quest = { ...dailyQuest(day, quests), reward: DAILY_REWARD };
+    // Une quête récompensée reste faite, même si son journal s'efface ensuite.
+    if (tavern.claimed.includes(day)) return { ...quest, progress: quest.goal, done: true };
+    if (quest.done) {
+      tavern.claimed = [...tavern.claimed, day].slice(-DAYS_KEPT);
+      tavern.bonus += DAILY_REWARD;
+      dirty = true;
+    }
+    return quest;
+  };
+
   return {
-    update(id, tokens, tool = 'claude') {
-      const entry = pet(id);
-      if (tokens > entry.tokens) {
-        entry.tokens = tokens;
-        dirty = true;
-      }
-      return { tokens: entry.tokens, ...progressFor(entry.tokens, levels(tool)) };
+    update(id, tokens, tool = 'claude', project) {
+      return advance(id, tokens, tool, project, false);
     },
 
     // Codex et Cursor annoncent des tokens en plus, pas un total.
-    add(id, tokens, tool) {
-      return this.update(id, pet(id).tokens + tokens, tool);
+    add(id, tokens, tool, project) {
+      return advance(id, pet(id).tokens + tokens, tool, project, true);
+    },
+
+    // Le bilan est fait pour être montré : ni titre de quête, ni projet, ni identifiant de session.
+    week() {
+      const days = lastDays(7, now());
+      const quests = [...pets.values()].flatMap((entry) => entry.quests ?? [])
+        .filter((quest) => quest.done && quest.endedAt !== null && days.includes(dayOf(quest.endedAt)));
+      const bosses = { golem: 0, goblin: 0, dragon: 0 };
+      for (const quest of quests) {
+        const kind = kindFor(quest, quest.endedAt);
+        if (kind) bosses[kind]++;
+      }
+      const heroes = spent(days).map(({ entry, gained }) => {
+        const tool = entry.tool ?? 'claude';
+        const after = progressFor(entry.tokens, levels(tool));
+        const before = progressFor(entry.tokens - gained, levels(tool));
+        return { tool, stage: after.stage, level: after.level, gained: after.level - before.level };
+      }).sort((a, b) => b.level - a.level);
+      return {
+        from: days[0],
+        to: days.at(-1),
+        done: quests.length,
+        minutes: Math.round(quests.reduce((sum, quest) => sum + quest.endedAt - quest.startedAt, 0) / 60000),
+        tokens: this.usage(7).total,
+        levels: heroes.reduce((sum, hero) => sum + hero.gained, 0),
+        bosses,
+        heroes: heroes.slice(0, 4),
+      };
+    },
+
+    usage(count = 7) {
+      const days = lastDays(count, now());
+      const sessions = spent(days);
+      const by = (key) => {
+        const totals = new Map();
+        for (const { entry, gained } of sessions) totals.set(entry[key] ?? '?', (totals.get(entry[key] ?? '?') ?? 0) + gained);
+        return ranked(totals);
+      };
+      return {
+        total: sessions.reduce((sum, { gained }) => sum + gained, 0),
+        days: days.map((day) => ({ day, tokens: sessions.reduce((sum, { entry }) => sum + (entry.days[day] ?? 0), 0) })),
+        projects: by('project'),
+        tools: by('tool'),
+      };
     },
 
     // Les hauts faits s'additionnent ; l'équipe, elle, garde son record.
@@ -111,6 +208,21 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       return [...total].sort(([, a], [, b]) => a.since - b.since).map(([name, { quests }]) => ({ name, quests }));
     },
 
+    tavern() {
+      const quest = today();
+      const earned = [...pets.values()].reduce((sum, entry) => sum + (entry.coins ?? coinsOf(entry.quests ?? [])), 0);
+      return { coins: earned + tavern.bonus - tavern.spent, owned: [...tavern.owned], quest };
+    },
+
+    buy(item) {
+      const found = CATALOG.find((entry) => entry.id === item);
+      if (!found || tavern.owned.includes(item) || this.tavern().coins < found.price) return false;
+      tavern.owned.push(item);
+      tavern.spent += found.price;
+      dirty = true;
+      return true;
+    },
+
     quests: (id) => pets.get(id)?.quests ?? [],
 
     keepQuests(id, quests) {
@@ -119,7 +231,10 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       const entry = pet(id);
       const known = new Set((entry.quests ?? []).map((quest) => quest.startedAt));
       entry.lands ??= tally(entry.quests ?? []);
-      tally(quests.filter((quest) => !known.has(quest.startedAt)), entry.lands);
+      entry.coins ??= coinsOf(entry.quests ?? []);
+      const added = quests.filter((quest) => !known.has(quest.startedAt));
+      tally(added, entry.lands);
+      entry.coins += coinsOf(added);
       entry.quests = quests;
       dirty = true;
       // Les vieux journaux s'effacent : le fichier ne doit pas garder les messages indéfiniment.
@@ -127,6 +242,7 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       held.sort((a, b) => b.quests.at(-1).startedAt - a.quests.at(-1).startedAt);
       for (const old of held.slice(JOURNALS_MAX)) {
         old.lands ??= tally(old.quests);
+        old.coins ??= coinsOf(old.quests);
         delete old.quests;
       }
     },
@@ -147,9 +263,10 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
 
     async save() {
       if (!dirty) return;
+      today();
       dirty = false;
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      await writeFile(`${path}.tmp`, JSON.stringify(Object.fromEntries(pets)), { mode: 0o600 });
+      await writeFile(`${path}.tmp`, JSON.stringify({ ...Object.fromEntries(pets), '@tavern': tavern }), { mode: 0o600 });
       await rename(`${path}.tmp`, path);
     },
   };

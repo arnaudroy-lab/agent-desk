@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/report.js', '/loot.js']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -208,4 +208,19 @@ test('le décor de la taverne est servi comme image', async (t) => {
   const response = await fetch(`${server.url}/tavern.webp`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'image/webp');
+});
+
+test('consommation, bilan et boutique passent par l’API, jeton exigé', async (t) => {
+  const bought = [];
+  const { port } = await setup(t, { usage: () => ({ total: 1 }), week: () => ({ done: 2 }), tavern: () => ({ coins: 3 }), buy: (id) => bought.push(id) > 0 });
+  const ask = async (path, body = {}) => {
+    const answer = await call(port, path, { headers: { 'content-type': 'application/json', 'x-desk-token': TOKEN }, body: JSON.stringify(body) });
+    return JSON.parse(answer.body);
+  };
+  assert.deepEqual(await ask('/api/usage'), { ok: true, total: 1 });
+  assert.deepEqual(await ask('/api/week'), { ok: true, done: 2 });
+  assert.deepEqual(await ask('/api/tavern'), { ok: true, coins: 3 });
+  assert.deepEqual(await ask('/api/buy', { item: 'cat' }), { ok: true, coins: 3 });
+  assert.deepEqual(bought, ['cat']);
+  assert.equal((await call(port, '/api/week', { headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
 });

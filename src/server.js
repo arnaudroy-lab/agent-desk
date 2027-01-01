@@ -35,6 +35,9 @@ const FILES = {
   '/sword-hero.webp': ['sword-hero.webp', 'image/webp'],
   '/sword-foe.webp': ['sword-foe.webp', 'image/webp'],
   '/loot.js': ['loot.js', 'text/javascript'],
+  '/shop.js': ['shop.js', 'text/javascript'],
+  '/shop-view.js': ['shop-view.js', 'text/javascript'],
+  '/report.js': ['report.js', 'text/javascript'],
   '/loot.webp': ['loot.webp', 'image/webp'],
   '/celebrate.js': ['celebrate.js', 'text/javascript'],
   '/companions.html': ['companions.html', 'text/html'],
@@ -76,7 +79,7 @@ async function readBody(req) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, now = Date.now }) {
   const viewers = new Set();
   // broadcast est défini plus bas : la flèche le résout au moment de l'appel.
   const handler = createHookHandler({ registry, pending, hasViewers: () => viewers.size > 0, onChange: () => broadcast(), holdSeconds: () => settings.holdSeconds });
@@ -149,6 +152,11 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     },
     '/api/chronicle': (body) => (chronicle ? { ok: true, ...chronicle(Number(body.since) || 0) } : { ok: false }),
     '/api/world': () => (world ? { ok: true, lands: world() } : { ok: false }),
+    '/api/usage': () => (usage ? { ok: true, ...usage() } : { ok: false }),
+    '/api/week': () => (week ? { ok: true, ...week() } : { ok: false }),
+    '/api/tavern': () => (tavern ? { ok: true, ...tavern() } : { ok: false }),
+    // La boutique revient avec la réponse : l'écran se met à jour sans second appel.
+    '/api/buy': (body) => (buy ? { ok: buy(body.item), ...tavern() } : { ok: false }),
     '/api/force-stop': (body) => forceStop(body.sessionId),
     '/api/seen': (body) => {
       registry.markSeen(body.sessionId);

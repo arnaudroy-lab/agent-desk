@@ -35,7 +35,8 @@ async function start() {
   const paths = { claude: SETTINGS, ...Object.fromEntries(Object.entries(TOOLS).map(([tool, { path }]) => [tool, path])) };
   const hooks = createHookManager({ paths, url: HOOK_URL, node: process.execPath, relay: RELAY });
   const store = createPetStore({ path: PETS, levels: (tool) => settings.levels[tool] });
-  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world });
+  const server = await startServer({ port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
+    usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item) });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {
     const panel = createPanel({ run: newRun(), snapshot: server.snapshot, handler: server.handler, controls: server.controls, holdSeconds: () => settings.holdSeconds });

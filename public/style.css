@@ -249,10 +249,15 @@ button.deny, button.force { background: #4a1d1f; border-color: #e5484d; }
 @media (prefers-reduced-motion: reduce) { #chronicle { animation-duration: 1ms; } }
 
 /* La taverne : une salle carrée, à la place et à la taille de la grille. */
-#tavern { position: relative; border: 2px solid #3a2a1c; border-radius: 12px; overflow: hidden; }
+/* Le cadre entoure la vue du moment, et les boutons prennent une rangée en dessous. */
+#tavern { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
+#tavern > div { position: relative; width: 100%; border: 2px solid #3a2a1c; border-radius: 12px; overflow: hidden; }
 /* Le duel prend la place de la salle. */
-#tavern .duel-open, #tavern .map-open { position: absolute; z-index: 5; top: 8px; right: 8px; margin: 0; padding: 4px 9px; }
-#tavern .map-open { right: auto; left: 8px; }
+#tavern > button { order: 1; flex: 1; margin: 0; white-space: nowrap; }
+/* La carte à gauche, le duel à droite, comme avant. */
+#tavern > .map-open { order: 0; }
+#tavern > div { order: -1; }
+#tavern > .duel-open { order: 2; }
 /* Le duel ou la carte prend la place de la salle. */
 #tavern.dueling .room, #tavern.mapping .room, #tavern.dueling > button, #tavern.mapping > button { display: none; }
 .world { position: relative; aspect-ratio: 1; background: url(map.webp) center / cover; }
@@ -366,3 +371,37 @@ header .hold { gap: 4px; }
 header .hold select { padding: 5px 2px; }
 #tavern-open, #chronicle-open, #config-open { padding: 5px 6px; margin: 0; }
 #tavern-open[aria-pressed="true"] { border-color: #f0953c; background: #4a2c14; }
+
+/* La boutique prend la place de la salle, comme la carte et le duel. */
+#tavern.shopping .room, #tavern.shopping > button { display: none; }
+.shop { position: relative; aspect-ratio: 1; overflow: auto; padding: 14px; background: #17120e; color: #f4e6c8; }
+.shop p { margin: 0 0 8px; }
+.shop .purse { font: 800 18px ui-monospace, Menlo, monospace; }
+.shop .wares { list-style: none; margin: 0 0 10px; padding: 0; }
+.shop .wares li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #3a2a1c; }
+.shop .wares button { margin: 0; min-width: 76px; }
+.shop .shop-close { position: absolute; top: 8px; right: 8px; margin: 0; }
+.room .deco { position: absolute; z-index: 1; translate: -50% -50%; font-size: clamp(18px, 6cqw, 34px); filter: drop-shadow(0 2px 2px #000); pointer-events: none; }
+.room { container-type: inline-size; }
+
+/* La chronique chiffrée : des barres alignées et l'image du bilan à la largeur du tiroir. */
+#chronicle .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+#chronicle .tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.bars { list-style: none; margin: 0 0 8px; padding: 0; }
+.bars li { display: grid; grid-template-columns: 120px minmax(0, 1fr) 64px; gap: 8px; align-items: center; }
+.bars span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8b93a1; }
+.bars progress { width: 100%; accent-color: #ffd23f; }
+.bars b { text-align: right; font-weight: 600; }
+.week { display: block; width: 100%; border-radius: 8px; }
+
+/* Les boutons de la taverne et de la boutique reprennent ceux de la fiche : chasse fixe en capitales,
+   angles droits, et un fond clair pour l'action, qui ressort sur le bois sombre. */
+#tavern .duel-open, #tavern .map-open, #tavern .shop-open, .shop button {
+  min-height: 36px; border-radius: 3px; border: 1px solid #e8e6df; background: #e8e6df; color: #0b0c0f;
+  font: 700 12px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase; }
+#tavern .duel-open, #tavern .map-open, #tavern .shop-open { padding: 0 12px; box-shadow: 0 2px 0 #0009; }
+.shop .wares button { min-width: 104px; }
+/* Hors de portée : le contour seul, mais à pleine opacité pour que le prix reste lisible. */
+.shop button:disabled { opacity: 1; background: transparent; border-color: #6b7080; color: #b6bac4; }
+.shop button.owned:disabled { border-color: #3fbf6f; color: #6dffa0; }
+.shop .shop-close { width: 44px; padding: 0; font-size: 16px; }

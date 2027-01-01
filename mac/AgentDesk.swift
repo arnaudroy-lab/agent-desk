@@ -381,6 +381,10 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
   private let gridWidth: CGFloat = 592
   private let panelWidth: CGFloat = 460
   private var grown: CGFloat = 0
+  private var barHeight: CGFloat = 0
+  // Le popup sur la grille, et la rangée de boutons que la taverne ajoute sous la salle.
+  private let popupHeight: CGFloat = 522
+  private let tavernButtons: CGFloat = 54
 
   /// Affichés tant qu'on ne les a pas masqués depuis le menu du clic droit.
   var companionsEnabled: Bool { !UserDefaults.standard.bool(forKey: "companionsHidden") }
@@ -437,8 +441,9 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     let bar = NSStackView(views: [status, NSView(), retry, pin, full, quit])
     bar.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 4, right: 10)
     message.alignment = .center
-    // Le popup s'arrête sous la grille : 522 points de page (4 rangées à 440 de large), puis les boutons.
-    root.setFrameSize(NSSize(width: 440, height: 522 + bar.fittingSize.height + 8))
+    // Le popup s'arrête sous la grille : popupHeight points de page (4 rangées à 440 de large), puis les boutons.
+    root.setFrameSize(NSSize(width: 440, height: popupHeight + bar.fittingSize.height + 8))
+    barHeight = bar.fittingSize.height + 8
     for view in [web!, bar, message] {
       view.translatesAutoresizingMaskIntoConstraints = false
       root.addSubview(view)
@@ -605,7 +610,11 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
        script.webView === web, let id = alert["id"], let title = alert["title"] {
       alerts.send(id: id, title: title, text: alert["text"] ?? "")
     }
-    // Seule la grande fenêtre change de taille, pas le popup.
+    // Le popup ne change de hauteur que pour la taverne ; la grande fenêtre a déjà la place.
+    if let message = script.body as? [String: Any], let tavern = message["tavern"] as? Bool, script.webView === web {
+      preferredContentSize = NSSize(width: 440, height: popupHeight + (tavern ? tavernButtons : 0) + barHeight)
+    }
+    // Seule la grande fenêtre change de largeur, pas le popup.
     if let message = script.body as? [String: Any], let shown = message["panel"] as? Bool,
        let window, script.webView === window.contentView {
       resize(window, forPanel: shown)

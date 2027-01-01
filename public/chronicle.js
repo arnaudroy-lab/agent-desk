@@ -1,5 +1,10 @@
-// La chronique du jour : ce que l'équipe a accompli depuis minuit, sessions fermées comprises.
+// La chronique : la journée, la semaine à partager et la consommation.
+import { renderUsage, renderWeek } from './report.js';
+import { dailyText } from './shop-view.js';
+
+const TABS = { day: 'Chronique du jour', week: 'Bilan de la semaine', usage: 'Consommation' };
 export function createChronicle({ box, el, button, post, before }) {
+  let tab = 'day';
   const close = () => {
     box.hidden = true;
     box.replaceChildren();
@@ -9,13 +14,36 @@ export function createChronicle({ box, el, button, post, before }) {
 
   async function open() {
     before();
-    const since = new Date().setHours(0, 0, 0, 0);
-    const day = await post('/api/chronicle', { since });
     const card = el('div', null, '', 'card');
     const head = el('div', card, '', 'config-head');
-    el('h2', head, 'Chronique du jour');
-    el('p', head, new Date(since).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), 'muted');
+    el('h2', head, TABS[tab]);
+    const tabs = el('div', head, '', 'tabs');
+    for (const [key, label] of [['day', 'Jour'], ['week', 'Semaine'], ['usage', 'Conso']]) {
+      button(tabs, label, '', () => {
+        tab = key;
+        open();
+      }).setAttribute('aria-pressed', String(tab === key));
+    }
     const body = el('div', card, '', 'body');
+    const foot = el('div', el('div', card, '', 'foot'), '', 'bar');
+    button(foot, '‹', 'back', close).setAttribute('aria-label', 'Retour à la grille');
+    box.replaceChildren(card);
+    box.hidden = false;
+    if (tab === 'week') {
+      const week = await post('/api/week', {});
+      return week.ok ? renderWeek(el, button, body, week) : void el('p', body, 'Bilan indisponible.', 'error');
+    }
+    if (tab === 'usage') {
+      const usage = await post('/api/usage', {});
+      return usage.ok ? renderUsage(el, body, usage) : void el('p', body, 'Consommation indisponible.', 'error');
+    }
+    const since = new Date().setHours(0, 0, 0, 0);
+    const [day, tavern] = await Promise.all([post('/api/chronicle', { since }), post('/api/tavern', {})]);
+    el('p', body, new Date(since).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), 'muted');
+    if (tavern.ok) {
+      el('h3', body, 'Quête du jour');
+      el('p', body, dailyText(tavern.quest), tavern.quest.done ? 'state' : '');
+    }
     if (!day.ok) el('p', body, 'Chronique indisponible.', 'error');
     else if (!day.done && !day.lost) el('p', body, 'La journée commence : aucune quête terminée.', 'muted');
     else {
@@ -37,9 +65,6 @@ export function createChronicle({ box, el, button, post, before }) {
         el('p', item, `${at} · ${quest.project ?? '?'} · ${hours(Math.max(1, Math.round((quest.endedAt - quest.startedAt) / 60000)))}`, 'muted');
       }
     }
-    button(el('div', el('div', card, '', 'foot'), '', 'bar'), '‹', 'back', close).setAttribute('aria-label', 'Retour à la grille');
-    box.replaceChildren(card);
-    box.hidden = false;
   }
 
   return {
