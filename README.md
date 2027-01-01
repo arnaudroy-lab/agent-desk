@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banniere-carree.webp" width="640" alt="Agent Desk RPG : suivre ses agents devient un jeu. Les grades du héros, la fiche d’une demande d’autorisation sur un ordinateur portable, les personnages de Claude, Codex et Cursor et les robots des sous-agents">
+  <img src="docs/images/banniere-rpg.webp" width="640" alt="Agent Desk RPG : suivre ses agents devient un jeu. Les grades du héros, la fiche d’une demande d’autorisation sur un ordinateur portable, les personnages de Claude, Codex et Cursor et les robots des sous-agents">
 </p>
 
 # Agent Desk RPG
