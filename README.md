@@ -95,8 +95,8 @@ Suivre ses agents se joue aussi comme un jeu de rôle. Butin et terres viennent 
 
 <p align="center">
   <img src="docs/images/rpg-taverne.webp" width="300" alt="La taverne : les héros au coin du feu avec leur sac de butin, ceux qui travaillent à table face à leur boss">
-  <img src="docs/images/rpg-carte.webp" width="300" alt="La carte du monde : un château, des villages et des campements, avec les héros au travail">
-  <img src="docs/images/rpg-duel.webp" width="300" alt="Le duel d’entraînement : un héros face au golem, dans l’arène">
+  <img src="docs/images/rpg-carte.webp" width="300" alt="La carte du monde : un château, des villages et des campements, avec les héros au travail et le titan de la semaine">
+  <img src="docs/images/rpg-duel.webp" width="300" alt="Un duel dans la forêt maudite : un héros face au loup des brumes, avec ses techniques">
 </p>
 
 *Agents de démonstration.*
@@ -122,6 +122,8 @@ Chaque quête réussie dépose un objet dans le sac du héros, selon ce qu’il 
 Le bouton 🪙 de la taverne ouvre la boutique. Dans l’onglet **Butin**, un objet se vend contre des pièces (1, 3 s’il est rare, 10 s’il est légendaire) et quitte alors le sac ; **Tout vendre** ne prend que les communs. Les objets gagnés avant l’arrivée de la vente gardent leurs pièces et restent au sac. Les pièces achètent des décorations posées dans la salle.
 
 Chaque jour a sa **quête du jour** (par exemple trois quêtes réussies sur un même projet), qui rapporte 10 pièces de plus. Elle se lit dans la boutique et dans la chronique.
+
+<p align="center"><img src="docs/images/rpg-boutique.webp" width="360" alt="La boutique, onglet Butin : la forge, puis les objets à vendre avec leur prix"></p>
 
 ### Armurerie
 
@@ -158,6 +160,11 @@ Le jeu a ses effets et ses musiques « 8 bits », créés par le navigateur, san
 Dans l’onglet **Butin** de la boutique, la **forge** change trois objets communs d’un héros en un objet rare : les pièces restent les mêmes, mais le rare gardé donne une potion de duel.
 
 Le panthéon tient un **bestiaire** des quinze monstres (les trois des projets et les douze des arènes) et six **hauts faits**, acquis une fois pour toutes. Certains paient des pièces, d’autres accrochent à la taverne une décoration qui ne s’achète pas : 10 dragons, 50 monstres de projet, le bestiaire complet, 5 objets forgés, une quête réussie sept jours de suite, un titan abattu.
+
+<p align="center">
+  <img src="docs/images/rpg-pantheon.webp" width="300" alt="Le panthéon : la vie du titan de la semaine et la liste des hauts faits">
+  <img src="docs/images/rpg-bestiaire.webp" width="300" alt="Le bestiaire : les monstres vaincus avec leur nombre, les autres en ombres">
+</p>
 
 ### Classes
 
@@ -226,7 +233,7 @@ Par un tunnel protégé par Access ; le desk reste fermé au réseau. Dans Cloud
 
 Puis dans le desk, **Réglages → Téléphone** : coche l'accès, saisis l'adresse, le nom d'équipe, l'identifiant d'application (AUD) et ton e-mail, enregistre, et clique sur **Associer un téléphone**. Sur le téléphone, ouvre l'adresse, passe le contrôle Access et tape le code.
 
-Le téléphone peut voir, autoriser, refuser, répondre, écrire et arrêter. Il ne peut ni lancer un agent ni changer un réglage. Le desk vérifie lui-même la signature d'Access, et **Retirer** coupe un téléphone aussitôt.
+Le téléphone peut voir, autoriser, refuser, répondre, écrire, arrêter et lancer un agent. La [partie RPG](#la-partie-rpg) s’y joue aussi : taverne, carte, boutique, panthéon et duels. Il ne peut changer aucun réglage du desk. Le desk vérifie lui-même la signature d'Access, et **Retirer** coupe un téléphone aussitôt.
 
 Risques à connaître : un téléphone déverrouillé entre d'autres mains permet d'autoriser des commandes sur ton Mac, et Cloudflare peut lire ce qui passe. Tu n'es pas prévenu quand la page est fermée.
 
