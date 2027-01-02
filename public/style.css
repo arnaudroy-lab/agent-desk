@@ -567,3 +567,8 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 .pantheon li canvas.missing { filter: grayscale(1) brightness(.5); }
 .duel .picker small.honor { color: #ffd08a; }
 #tavern .room small.honor { display: block; overflow: hidden; text-overflow: ellipsis; color: #ffd08a; font-size: 8px; line-height: 1.2; }
+/* Les bâtiments entrent par la droite, comme le volet du tableau et de la caravane. */
+#tavern > .shop, #tavern > .pantheon, #tavern > .duel, #tavern > .shop-foot, #tavern > .site-foot { animation: slide-in 220ms ease-out; }
+/* Sans cela, la vue qui arrive ferait paraître un instant une barre de défilement. */
+#tavern { overflow-x: clip; }
+@media (prefers-reduced-motion: reduce) { #tavern > .shop, #tavern > .pantheon, #tavern > .duel, #tavern > .shop-foot, #tavern > .site-foot { animation-duration: 1ms; } }
