@@ -43,7 +43,7 @@ function paint(canvas, file, cell) {
   else sheet.addEventListener('load', draw, { once: true });
 }
 
-export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight, visit, busy = () => false }) {
+export function createWorld({ box, el, button, post, spriteOptions, open, cleared, fight, visit, busy = () => false, sound = { play() {} } }) {
   // Ouvert si l'un des héros présents peut y entrer.
   const present = () => agents.filter((agent) => agent.status !== 'ended');
   const opened = (arena) => isOpen(arena.id, cleared(), Math.max(1, ...present().map((agent) => agent.pet?.level ?? 1)));
@@ -65,6 +65,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   const duels = ARENAS.map((arena, cell) => {
     const node = button(map, '', 'arena', () => {
       if (!playable(arena)) return;
+      sound.play('door');
       show(false);
       fight(arena.id);
     });
@@ -78,6 +79,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   // Les lieux des régions libres, sur la clairière du milieu.
   const sites = SITES.map((site, cell) => {
     const node = button(map, '', 'site', () => {
+      sound.play('door');
       // La boutique prend la place de la carte ; les autres s'ouvrent par-dessus.
       if (site.id === 'merchant') show(false);
       visit(site.id);
@@ -279,6 +281,9 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
 
   return {
     open: () => show(true),
+    get opened() {
+      return showing;
+    },
     render(list) {
       agents = list;
       if (showing) update();

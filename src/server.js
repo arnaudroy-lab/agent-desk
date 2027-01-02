@@ -54,6 +54,8 @@ const FILES = {
   '/places.webp': ['places.webp', 'image/webp'],
   '/sites.webp': ['sites.webp', 'image/webp'],
   '/pantheon.js': ['pantheon.js', 'text/javascript; charset=utf-8'],
+  '/sound.js': ['sound.js', 'text/javascript; charset=utf-8'],
+  '/sound-pane.js': ['sound-pane.js', 'text/javascript; charset=utf-8'],
   '/trophies.webp': ['trophies.webp', 'image/webp'],
   '/region-forest.webp': ['region-forest.webp', 'image/webp'],
   '/region-mountains.webp': ['region-mountains.webp', 'image/webp'],

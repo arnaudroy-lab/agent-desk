@@ -1,5 +1,6 @@
 // Le duel d'entraînement : trois monstres au tour par tour, pour patienter. Il ne rapporte rien et
 // n'est pas enregistré : le desk récompense le travail des agents, pas le temps passé à jouer.
+import { turnSounds } from './sound.js';
 import { drawSprite } from './sprite.js';
 import { drawFoe } from './boss.js';
 import { ARENAS, arenaById, isOpen, stars, TRAITS } from './arenas.js';
@@ -150,7 +151,7 @@ function burst(el, parent, className, content, delay) {
   animation.onfinish = () => node.remove();
 }
 
-export function createDuel({ box, el, button, spriteOptions, open, victory, cleared = () => [] }) {
+export function createDuel({ box, el, button, spriteOptions, open, victory, cleared = () => [], sound = { playAll() {} } }) {
   let state = null;
   let arenaNow = ARENAS[0]; // le lieu du duel en cours
   let target = ARENAS[0]; // le lieu visé pendant le choix du héros
@@ -212,6 +213,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
     if (state.fx.killed) keepFallen();
     update();
     play(state);
+    sound.playAll(turnSounds(state));
   });
   const strike = choice('strike', 'Frapper');
   const parry = choice('parry', 'Parer');
@@ -399,6 +401,12 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
 
   return {
     start,
+    get opened() {
+      return !arena.hidden;
+    },
+    get over() {
+      return Boolean(state?.over);
+    },
     render(present) {
       agents = present;
       if (playing) update();

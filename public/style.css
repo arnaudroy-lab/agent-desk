@@ -574,3 +574,9 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { #tavern > .shop, #tavern > .pantheon, #tavern > .duel, #tavern > .shop-foot, #tavern > .site-foot { animation-duration: 1ms; } }
 /* Le cadre de la taverne coupe ce qui dépasse et l'emporte sur « .shop » : sans cette règle, la boutique ne défile pas. */
 #tavern > .shop { overflow-y: auto; overscroll-behavior: contain; }
+/* Réglages du son : une ligne par choix, assez haute pour le doigt. */
+.sound-pane label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sound-pane input[type="range"] { flex: 1; }
+#config .sound-pane input[type="checkbox"] { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+#config .sound-pane input[type="range"] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
+#config .sound-pane label { flex-direction: row; justify-content: flex-start; align-items: center; margin: 0; }

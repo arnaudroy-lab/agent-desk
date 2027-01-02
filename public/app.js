@@ -7,7 +7,7 @@ import { createPairing, createPhonePane, createStreamGuard, createReloader } fro
 import { createNewAgent, newAgentSlot, resumeCommand } from './new-agent.js';
 import { visible } from './text.js';
 import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
-import { createLevelWatch, partyStage } from './celebrate.js';
+import { createLevelWatch, partyStage, createPartyBell } from './celebrate.js';
 import { createAlertWatch } from './alerts.js';
 import { createShop } from './shop-view.js';
 import { createTavern } from './tavern.js';
@@ -20,6 +20,8 @@ import { valueOf } from './shop.js';
 import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear, projectOf } from './gear.js';
 import { createChronicle } from './chronicle.js';
 import { createPantheon } from './pantheon.js';
+import { createSound } from './sound.js';
+import { createSoundPane } from './sound-pane.js';
 
 const tilesBox = document.getElementById('tiles');
 const pagesBox = document.getElementById('pages');
@@ -47,6 +49,7 @@ let frame = 0;
 // Les héros qui viennent de monter de niveau : id → détails de la fête.
 const watchLevels = createLevelWatch();
 let parties = new Map();
+const partyBell = createPartyBell();
 const newAlerts = createAlertWatch();
 // Un clic sur « Autoriser » juste après un changement de contenu viserait peut-être une autre commande.
 let armedAt = 0;
@@ -927,7 +930,8 @@ function openConfig() {
   })]));
   const hooks = hooksPane();
   const phone = createPhonePane({ el, button, post });
-  const views = { ...panes, hooks, phone };
+  const audio = createSoundPane({ el, sound });
+  const views = { ...panes, hooks, phone, sound: audio };
   const error = el('p', null, '', 'error');
   const actions = el('div', el('div', form, '', 'foot'), '', 'bar');
   button(actions, '‹', 'back', closeConfig).setAttribute('aria-label', 'Retour à la grille');
@@ -955,7 +959,7 @@ function openConfig() {
     save.hidden = reset.hidden = !panes[name];
     if (!panes[name]) views[name].load();
   };
-  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks'], ['phone', 'Téléphone']]) {
+  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks'], ['phone', 'Téléphone'], ['sound', 'Son']]) {
     const tab = button(tabs, label, '', () => show(name));
     tab.dataset.name = name;
     tab.type = 'button';
@@ -1104,8 +1108,12 @@ function listen(url, { onOpen, onError } = {}) {
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
     parties = watchLevels(agents);
+    if (partyBell(parties)) sound.play('level');
     // L'app Mac en fait une notification ; dans un navigateur, l'écran suffit.
-    for (const alert of newAlerts(agents)) window.webkit?.messageHandlers?.desk?.postMessage({ alert });
+    const alerts = newAlerts(agents);
+    for (const alert of alerts) window.webkit?.messageHandlers?.desk?.postMessage({ alert });
+    // Un seul signal, même pour plusieurs agents d'un coup. L'app Mac joue déjà le sien, réglé dans son menu.
+    if (alerts.length && !macApp) sound.play('alert');
     render();
     team.render(agents);
   };
@@ -1136,14 +1144,51 @@ async function connect() {
   addEventListener('visibilitychange', () => guard.update());
   guard.update();
 }
+// Lire « localStorage » suffit à lever une erreur quand le navigateur refuse le stockage.
+const macApp = window.webkit?.messageHandlers?.desk;
+const storage = (() => {
+  // L'app Mac ne garde rien de la page : elle conserve ces réglages elle-même et les rend aux deux fenêtres.
+  if (macApp) {
+    return {
+      getItem: () => window.deskSound ?? null,
+      setItem: (key, value) => {
+        window.deskSound = value;
+        macApp.postMessage({ sound: value });
+      },
+    };
+  }
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+})();
+// Sans focus, une autre fenêtre du desk joue peut-être déjà la musique.
+const sound = createSound({ Context: window.AudioContext ?? window.webkitAudioContext, storage, visible: () => document.visibilityState === 'visible' && document.hasFocus() });
+// Sur un iPhone, un toucher n'autorise le son qu'au relâchement : « pointerdown » seul ne suffit pas.
+for (const gesture of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(gesture, sound.unlock, { capture: true });
+
+window.deskSoundSet = (value) => {
+  window.deskSound = value;
+  sound.reload();
+};
+
+// La musique suit ce qu'on regarde : le duel, la carte et ses bâtiments, la salle ; ailleurs, le silence.
+function soundtrack() {
+  const covered = selected || team.opened || newAgent.opened || !configBox.hidden || (chronicle.opened && !chronicle.fromMap);
+  if (!inTavern || covered) return null;
+  // Le combat fini, la musique se tait pour laisser l'air de victoire ou de défaite.
+  if (duel.opened) return duel.over ? null : 'duel';
+  return world.opened || pantheon.opened || shop.fromMap || chronicle.opened ? 'map' : 'tavern';
+}
 const team = createTeamView({ box: document.getElementById('team'), el, button, visible, ago, appOf, gradeLabel, activityLabel, spriteOptions });
 const tavern = createTavern({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), decide: (id, decision) => post('/api/decide', { id, decision }) });
-const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, victory: (arena, project) => {
+const duel = createDuel({ box: document.getElementById('tavern'), el, button, spriteOptions, sound, open: (id) => window.deskOpen(id), cleared: () => cleared, victory: (arena, project) => {
   won.set(`${arena}/${project}`, { arena, project });
   sendWins();
 } });
-const shop = createShop({ box: document.getElementById('tavern'), el, button, post });
-const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start, visit: (site) => {
+const shop = createShop({ box: document.getElementById('tavern'), el, button, post, sound });
+const world = createWorld({ box: document.getElementById('tavern'), el, button, post, spriteOptions, sound, open: (id) => window.deskOpen(id), cleared: () => cleared, fight: duel.start, visit: (site) => {
   // Le marchand se quitte comme il se rejoint : par la carte.
   if (site === 'merchant') shop.open(world.open);
   else if (site === 'hall') pantheon.open();
@@ -1172,6 +1217,8 @@ setInterval(() => {
   tavern.animate(frame);
   duel.animate(frame);
   world.animate(frame);
+  // Rappelée à chaque image : ouvrir un lieu ne redessine pas toujours la page, et répéter ne coûte rien.
+  sound.music(soundtrack());
   for (const { boss, agent } of tiles.values()) {
     const found = agent && bossFor(agent, Date.now());
     if (found) drawBoss(boss, found.kind, frame);

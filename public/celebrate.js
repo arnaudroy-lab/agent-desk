@@ -22,6 +22,16 @@ export function createLevelWatch({ now = Date.now } = {}) {
   };
 }
 
+// La même Map revient à chaque appel : on reconnaît une fête neuve à son objet, créé une fois par niveau gagné.
+export function createPartyBell() {
+  const rung = new WeakSet();
+  return (parties) => {
+    const fresh = [...parties.values()].filter((party) => !rung.has(party));
+    for (const party of fresh) rung.add(party);
+    return fresh.length > 0;
+  };
+}
+
 export function partyStage(party, stage, now = Date.now()) {
   if (!party?.from) return stage;
   const elapsed = now - party.at;

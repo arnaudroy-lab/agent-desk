@@ -419,12 +419,37 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
     // Rien n'est gardé sur disque : ni cache, ni stockage de la page.
     configuration.websiteDataStore = .nonPersistent()
     configuration.userContentController.add(self, name: "desk")
+    keepSound(configuration.userContentController)
     // Popup fermé, la page doit continuer à recevoir les demandes.
     configuration.preferences.inactiveSchedulingPolicy = .none
     let view = WKWebView(frame: .zero, configuration: configuration)
     view.navigationDelegate = self
     view.uiDelegate = self
     return view
+  }
+
+  /// La page n'a pas de stockage durable : les réglages du son sont gardés ici et rendus à chaque chargement.
+  private func keepSound(_ controller: WKUserContentController) {
+    controller.removeAllUserScripts()
+    guard let prefs = soundLiteral() else { return }
+    controller.addUserScript(WKUserScript(source: "window.deskSound = \(prefs);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+  }
+
+  /// Écrit en littéral JavaScript : la valeur vient de la page, elle n'est jamais recopiée telle quelle.
+  private func soundLiteral() -> String? {
+    guard let prefs = UserDefaults.standard.string(forKey: "soundPrefs"),
+      let data = try? JSONSerialization.data(withJSONObject: [prefs]) else { return nil }
+    return "\(String(decoding: data, as: UTF8.self))[0]"
+  }
+
+  private func saveSound(_ prefs: String, from sender: WKWebView?) {
+    UserDefaults.standard.set(prefs, forKey: "soundPrefs")
+    guard let literal = soundLiteral() else { return }
+    for view in [web, window?.contentView as? WKWebView].compactMap({ $0 }) {
+      keepSound(view.configuration.userContentController)
+      // L'autre fenêtre, déjà ouverte, suit aussitôt.
+      if view !== sender { view.evaluateJavaScript("window.deskSoundSet?.(\(literal))") }
+    }
   }
 
   override func loadView() {
@@ -605,6 +630,9 @@ final class Panel: NSViewController, WKNavigationDelegate, WKUIDelegate, WKScrip
 
   func userContentController(_ controller: WKUserContentController, didReceive script: WKScriptMessage) {
     if let count = script.body as? Int { onCount?(count) }
+    if let message = script.body as? [String: Any], let prefs = message["sound"] as? String, prefs.count < 200 {
+      saveSound(prefs, from: script.webView)
+    }
     // Le popup et la grande fenêtre voient les mêmes demandes : seul le popup, toujours chargé, alerte.
     if let message = script.body as? [String: Any], let alert = message["alert"] as? [String: String],
        script.webView === web, let id = alert["id"], let title = alert["title"] {

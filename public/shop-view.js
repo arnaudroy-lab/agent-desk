@@ -20,7 +20,7 @@ function picture(parent, item, className) {
 
 export const dailyText = (quest) => (quest.done ? `✓ ${quest.title} · +${quest.reward} pièces` : `${quest.title} · ${quest.progress}/${quest.goal} · ${quest.reward} pièces`);
 
-export function createShop({ box, el, button, post }) {
+export function createShop({ box, el, button, post, sound = { play() {} } }) {
   let state = null;
   let showing = false;
   let leave = null; // où revenir en fermant, quand on n'est pas entré par la taverne
@@ -80,6 +80,7 @@ export function createShop({ box, el, button, post }) {
     const all = button(sellAll, `Tout vendre (${commons})`, 'buy', async () => {
       const answer = await post('/api/sell', { commons: true });
       if (answer.coins === undefined) return;
+      if (answer.ok) sound.play('sell');
       state = answer;
       update();
     });
@@ -95,6 +96,7 @@ export function createShop({ box, el, button, post }) {
       button(row, `Vendre · ${valueOf(item)} 🪙`, 'buy', async () => {
         const answer = await post('/api/sell', { id: agent.id, started: item.id });
         if (answer.coins === undefined) return;
+        if (answer.ok) sound.play('sell');
         state = answer;
         update();
       });
@@ -155,6 +157,7 @@ export function createShop({ box, el, button, post }) {
       const buy = button(row, owned ? '✓ Acheté' : locked ? `🔒 ${item.bosses} boss` : `${item.price} 🪙`, 'buy', async () => {
         const answer = await post('/api/buy', { item: item.id });
         if (answer.coins === undefined) return;
+        if (answer.ok) sound.play('buy');
         state = answer;
         if (armory && answer.ok) giving = item.id;
         update();
@@ -195,6 +198,10 @@ export function createShop({ box, el, button, post }) {
     open(back) {
       show(true);
       leave = back ?? null;
+    },
+    // Ouverte par le marchand de la carte : la musique reste celle de la carte.
+    get fromMap() {
+      return showing && leave !== null;
     },
     get opened() {
       return showing;

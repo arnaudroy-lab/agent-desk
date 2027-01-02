@@ -83,6 +83,9 @@ export function createChronicle({ box, el, button, post, before }) {
       fromMap = false;
       open();
     },
+    get fromMap() {
+      return !box.hidden && fromMap;
+    },
     get opened() {
       return !box.hidden;
     },

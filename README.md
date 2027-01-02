@@ -149,6 +149,10 @@ Les monstres des trois derniers lieux ont chacun une particularité, dite sous l
 
 Quand la quête d’un agent résiste (un échec d’outil, ou plus de trois minutes), son monstre paraît sur la carte à côté de la terre du projet, avec un « ! » si l’agent est sans nouvelle ; le toucher ouvre la fiche. Chaque région libre a son lieu : le **marchand** au Lac (boutique), le **tableau des quêtes** aux Plaines (chronique), la **caravane** au Désert (bilan de la semaine) et le **panthéon** aux Montagnes (héros, titres, lieux conquis).
 
+### Son
+
+Le jeu a ses effets et ses musiques « 8 bits », créés par le navigateur, sans fichier audio : coups et parades en duel, achats et ventes, portes des bâtiments, niveau gagné, et un signal quand un agent a besoin de toi (l’app Mac garde le sien, réglé dans son menu). La musique suit la taverne, la carte ou le duel. Tout se règle dans ⚙, onglet **Son** (effets, musique, volume), appareil par appareil. Au départ, les effets sont activés et la musique coupée. Aucun son ne part avant un premier clic ou toucher.
+
 ## Codex et Cursor
 
 Leurs agents apparaissent dans le même desk, une fois les hooks installés :
