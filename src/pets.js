@@ -6,6 +6,7 @@ import { kindFor } from '../public/boss.js';
 import { TROPHIES, trophiesFor } from '../public/saga.js';
 import { CATALOG, DAILY_REWARD, coinsOf, dailyQuest, valueOf } from '../public/shop.js';
 import { lootFor } from '../public/loot.js';
+import { FEATS, TITAN_HP, raidDamage } from '../public/feats.js';
 import { SLOTS, bossesOf, gearById } from '../public/gear.js';
 import { isOpen } from '../public/arenas.js';
 
@@ -61,8 +62,10 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   // « @tavern » n'est pas une session : il est gardé à part pour ne pas entrer dans les totaux.
   const { '@tavern': saved, ...sessions } = load(path);
   const pets = new Map(Object.entries(sessions));
-  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, cleared: [], titles: {}, sold: {}, sales: 0, ...saved };
+  const tavern = { owned: [], spent: 0, bonus: 0, claimed: [], gear: {}, cleared: [], titles: {}, sold: {}, sales: 0, forged: {}, forges: 0, wins: {}, feats: [], titans: [], raid: null, days: [], ...saved };
   let dirty = false;
+  // Une arène gagnée avant le bestiaire compte pour une victoire.
+  for (const id of tavern.cleared) tavern.wins[id] ??= 1;
   // Le jour où la vente du butin a commencé : avant, un objet rapportait seul et ses pièces sont acquises.
   if (tavern.sellFrom === undefined) {
     tavern.sellFrom = now();
@@ -122,9 +125,85 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
   // Le plus haut niveau des héros : le desk juge lui-même si un lieu leur est ouvert.
   const bestLevel = () => [...pets.values()].reduce((best, entry) => Math.max(best, progressFor(entry.tokens, levels(entry.tool ?? 'claude')).level), 1);
 
+  // Les monstres de projet vaincus, par espèce ; comptés à part, comme les pièces, quand un journal s'efface.
+  const slayed = (quests, totals = { golem: 0, goblin: 0, dragon: 0 }) => {
+    for (const quest of quests) {
+      const kind = quest.done && quest.endedAt !== null ? kindFor(quest, quest.endedAt) : null;
+      if (kind) totals[kind]++;
+    }
+    return totals;
+  };
+  const beasts = () => {
+    const slain = { golem: 0, goblin: 0, dragon: 0 };
+    for (const entry of pets.values()) for (const [kind, count] of Object.entries(entry.slain ?? slayed(entry.quests ?? []))) slain[kind] += count;
+    return { slain, arenas: { ...tavern.wins } };
+  };
+
+  const done = () => [...pets.values()].flatMap((entry) => entry.quests ?? []).filter((quest) => quest.done && quest.endedAt !== null);
+
+  // Les jours d'affilée avec une quête réussie, jusqu'à aujourd'hui (ou hier : la journée n'est pas finie).
+  const streak = () => {
+    const days = new Set([...tavern.days, ...done().map((quest) => dayOf(quest.endedAt))]);
+    const back = lastDays(DAYS_KEPT, now()).reverse();
+    if (!days.has(back[0])) back.shift();
+    const gap = back.findIndex((day) => !days.has(day));
+    return gap < 0 ? back.length : gap;
+  };
+
+  const weekOf = () => {
+    const monday = new Date(now());
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    return dayOf(monday);
+  };
+
+  // Les coups portés au titan sont comptés à part : un journal plafonné ne doit pas lui rendre de vie.
+  const blows = () => {
+    const week = weekOf();
+    if (tavern.raid?.week !== week) {
+      tavern.raid = { week, dealt: raidDamage(done().filter((quest) => dayOf(quest.endedAt) >= week)) };
+      dirty = true;
+    }
+    return tavern.raid;
+  };
+
+  // Le titan de la semaine, du lundi au dimanche.
+  const raid = () => {
+    const { week, dealt: struck } = blows();
+    const dealt = Math.min(TITAN_HP, struck);
+    if (dealt >= TITAN_HP && !tavern.titans.includes(week)) {
+      tavern.titans = [...tavern.titans, week];
+      dirty = true;
+    }
+    const slain = tavern.titans.includes(week);
+    return { hp: TITAN_HP, dealt: slain ? TITAN_HP : dealt, slain, week };
+  };
+
+  // Les hauts faits : relevés à chaque lecture, acquis et payés une seule fois.
+  const feats = () => {
+    const titan = raid();
+    const found = beasts();
+    const known = Object.values(found.slain).filter(Boolean).length + 3 * Object.keys(found.arenas).length;
+    const numbers = { slain: found.slain, known, forges: tavern.forges, streak: streak(), titans: tavern.titans.length };
+    const list = FEATS.map(({ id, name, hint, goal, count, reward = 0 }) => {
+      const progress = Math.min(goal, count(numbers));
+      if (progress >= goal && !tavern.feats.includes(id)) {
+        tavern.feats = [...tavern.feats, id];
+        tavern.bonus += reward;
+        dirty = true;
+      }
+      const won = tavern.feats.includes(id);
+      return { id, name, hint, goal, reward, progress: won ? goal : progress, done: won };
+    });
+    return { list, beasts: found, raid: titan };
+  };
+
+  const forgedIn = (id) => (Object.hasOwn(tavern.forged, id) ? tavern.forged[id] : []);
+
   // L'objet d'une quête s'il se vend encore : d'après la mise en place, et pas déjà vendu.
   const sellable = (id, quest) => {
-    const item = lootFor(quest);
+    const made = lootFor(quest);
+    const item = made && forgedIn(id).includes(quest.startedAt) ? { ...made, rarity: 'rare' } : made;
     if (!item || item.at < tavern.sellFrom) return null;
     return Object.hasOwn(tavern.sold, id) && tavern.sold[id].includes(quest.startedAt) ? null : item;
   };
@@ -247,8 +326,10 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
 
     tavern() {
       const quest = today();
+      // D'abord les hauts faits : leur récompense entre dans les pièces annoncées.
+      feats();
       const earned = [...pets.values()].reduce((sum, entry) => sum + (entry.coins ?? coinsOf(legacy(entry.quests ?? []))), 0);
-      return { coins: earned + tavern.sales + tavern.bonus - tavern.spent, owned: [...tavern.owned], bosses: bosses(), gear: structuredClone(tavern.gear), quest, commons: commons().length };
+      return { coins: earned + tavern.sales + tavern.bonus - tavern.spent, owned: [...tavern.owned], bosses: bosses(), gear: structuredClone(tavern.gear), quest, commons: commons().length, forges: tavern.forges, feats: [...tavern.feats] };
     },
 
     buy(item) {
@@ -261,7 +342,21 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
     },
 
     // Ce que le serveur dit de son butin à chaque héros : les objets vendus, et d'où l'on vend.
-    lootOf: (id) => ({ sold: Object.hasOwn(tavern.sold, id) ? [...tavern.sold[id]] : [], since: tavern.sellFrom }),
+    lootOf: (id) => ({ sold: Object.hasOwn(tavern.sold, id) ? [...tavern.sold[id]] : [], forged: [...forgedIn(id)], since: tavern.sellFrom }),
+
+    feats,
+
+    // Trois communs d'une même session : le plus ancien devient rare, les deux autres partent sans pièces.
+    forge(id) {
+      const three = (pets.get(id)?.quests ?? []).filter((quest) => sellable(id, quest)?.rarity === 'common').slice(0, 3);
+      if (three.length < 3) return false;
+      const [kept, ...used] = three.map((quest) => quest.startedAt);
+      (Object.hasOwn(tavern.forged, id) ? tavern.forged[id] : (tavern.forged[id] = [])).push(kept);
+      (Object.hasOwn(tavern.sold, id) ? tavern.sold[id] : (tavern.sold[id] = [])).push(...used);
+      tavern.forges++;
+      dirty = true;
+      return true;
+    },
 
     // Vend un objet du journal : seul un objet d'après la mise en place, réussi et pas déjà vendu, rapporte.
     sell: (id, started) => sellOne(id, started),
@@ -279,10 +374,10 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
     // Un lieu déjà gagné donne encore son titre au nouveau vainqueur.
     clear(id, project) {
       if (!isOpen(id, tavern.cleared, bestLevel())) return false;
-      if (!tavern.cleared.includes(id)) {
-        tavern.cleared.push(id);
-        dirty = true;
-      }
+      if (!tavern.cleared.includes(id)) tavern.cleared.push(id);
+      // Chaque victoire compte pour le bestiaire.
+      tavern.wins[id] = (tavern.wins[id] ?? 0) + 1;
+      dirty = true;
       if (typeof project === 'string' && project && project !== '__proto__' && !titlesOf(project).includes(id)) {
         tavern.titles[project] = [...titlesOf(project), id];
         dirty = true;
@@ -319,11 +414,19 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
       entry.lands ??= tally(entry.quests ?? []);
       entry.coins ??= coinsOf(legacy(entry.quests ?? []));
       entry.bosses ??= bossesOf(entry.quests ?? []);
+      entry.slain ??= slayed(entry.quests ?? []);
       // « countedUntil » survit au journal effacé : sans lui, une session encore ouverte recompterait tout.
       const added = quests.filter((quest) => !known.has(quest.startedAt) && !(quest.startedAt <= entry.countedUntil));
+      // Avant de remplacer le journal : le décompte de la semaine part de l'ancien.
+      const fought = blows();
+      const won = added.filter((quest) => quest.done && quest.endedAt !== null);
+      fought.dealt += raidDamage(won.filter((quest) => dayOf(quest.endedAt) >= fought.week));
+      const oldest = lastDays(DAYS_KEPT, now())[0];
+      tavern.days = [...new Set([...tavern.days, ...won.map((quest) => dayOf(quest.endedAt))])].filter((day) => day >= oldest);
       tally(added, entry.lands);
       entry.coins += coinsOf(legacy(added));
       entry.bosses += bossesOf(added);
+      slayed(added, entry.slain);
       entry.quests = quests;
       dirty = true;
       // Les vieux journaux s'effacent : le fichier ne doit pas garder les messages indéfiniment.
@@ -333,6 +436,7 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
         old.lands ??= tally(old.quests);
         old.coins ??= coinsOf(legacy(old.quests));
         old.bosses ??= bossesOf(old.quests);
+        old.slain ??= slayed(old.quests);
         old.countedUntil = Math.max(...old.quests.map((quest) => quest.startedAt));
         delete old.quests;
       }

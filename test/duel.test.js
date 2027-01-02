@@ -162,3 +162,21 @@ test('une parade réussie empêche aussi de régénérer, et le regain est dit',
   assert.match(healed.log, /Il regagne 4/);
   assert.doesNotMatch(playTurn(against('regen', 'rest'), 'potion', fixed(0)).log, /regagne/);
 });
+
+const classed = (heroClass, intent, extra = {}) => ({ ...newDuel(1, fixed(0), undefined, FOES, 1, heroClass), intent, ...extra });
+
+test('chaque classe a sa technique, une fois par combat, et l’aspirant aucune', () => {
+  const shell = [{ ...FOES[0], trait: 'shell', hp: 100 }];
+  const scout = playTurn(classed('Éclaireur', 'hit', { foes: shell, foeHp: 100 }), 'scout', fixed(0));
+  assert.equal(scout.foeHp, 100 - 9); // 6 + 3, la carapace ne compte pas
+  assert.equal(playTurn(scout, 'scout', fixed(0)), scout);
+  const anvil = playTurn(classed('Forgeron', 'heavy'), 'anvil', fixed(0));
+  assert.deepEqual([anvil.hp, anvil.foeHp], [HERO_HP, FOES[0].hp]);
+  assert.equal(playTurn(classed('Guerrier', 'rest'), 'slash', fixed(0)).foeHp, FOES[0].hp - 9);
+  const rally = playTurn(classed('Capitaine', 'rest', { hp: 10 }), 'rally', fixed(0));
+  assert.deepEqual([rally.hp, rally.foeHp], [18, FOES[0].hp - 12]);
+  const plain = classed('Aspirant', 'rest');
+  for (const id of ['scout', 'anvil', 'slash', 'rally']) assert.equal(playTurn(plain, id, fixed(0)), plain);
+  const other = classed('Guerrier', 'rest');
+  assert.equal(playTurn(other, 'anvil', fixed(0)), other);
+});

@@ -5,6 +5,7 @@ import { visible } from './text.js';
 import { ARENAS, isOpen, stars } from './arenas.js';
 import { REGIONS, LAND_REGIONS, SITES, regionById, neighbor } from './regions.js';
 import { swipeStep, createWheelPager, createClickGuard } from './swipe.js';
+import { drawReward } from './feats.js';
 
 // Les huit clairières, aux mêmes places dans chaque région libre, en pourcentages.
 // Une terre garde sa place tant que les précédentes restent affichées.
@@ -93,6 +94,23 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     return { site, node };
   });
   const places = el('div', map);
+  // Le titan de la semaine menace tout le royaume : il se voit depuis chaque région.
+  const titan = button(map, '', 'titan-sign', () => {
+    sound.play('door');
+    visit('hall');
+  });
+  titan.hidden = true;
+  drawReward(el('canvas', titan), 0);
+  const titanText = el('span', titan);
+  const titanGauge = el('progress', titan);
+  function raid({ hp, dealt, slain }) {
+    titan.hidden = false;
+    titan.classList.toggle('slain', slain);
+    titanText.textContent = slain ? 'Titan abattu' : `Titan ${hp - dealt}/${hp}`;
+    titanGauge.max = hp;
+    titanGauge.value = hp - dealt;
+    titan.setAttribute('aria-label', slain ? 'Le titan de la semaine est abattu' : `Titan de la semaine : ${hp - dealt} points de vie sur ${hp}`);
+  }
   // Ce qui change au fil des victoires : le dessin, lui, reste.
   function signs() {
     for (const { arena, node, info } of duels) {
@@ -174,6 +192,8 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     const answer = await post('/api/world', {});
     if (answer.ok) lands = answer.lands;
     if (showing) update();
+    const feats = await post('/api/feats', {});
+    if (feats.ok) raid(feats.raid);
   }
 
   function show(on) {

@@ -57,7 +57,7 @@ async function start() {
   const canLaunch = async () => (await hooks.list()).some((h) => h.tool === 'claude' && h.state === 'installed');
   const server = await startServer({ phones: createPhoneStore({ path: PHONES }), lan: createLan({ dir: HOME }), launcher, folders, canLaunch, port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
     usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item),
-    sell: (id, started) => store.sell(id, started), sellCommons: () => store.sellCommons(), lootOf: (id) => store.lootOf(id),
+    sell: (id, started) => store.sell(id, started), sellCommons: () => store.sellCommons(), lootOf: (id) => store.lootOf(id), forge: (id) => store.forge(id), feats: () => store.feats(),
     equip: (project, slot, item) => store.equip(project, slot, item), gearOf: store.gearOf, ownedGear: store.owned, victory: (arena, project) => store.clear(arena, project), cleared: store.cleared, titlesOf: store.titlesOf, openFolder: openProject });
   if (isBoardPath(settings.board)) startBoard({ path: settings.board, snapshot: server.snapshot, handler: server.handler });
   if (isPanelPath(settings.panel)) {

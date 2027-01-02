@@ -33,8 +33,8 @@ export const TRACKS = {
 // Les effets d'un tour : d'abord le geste du héros, puis ce qu'il a coûté, puis l'issue.
 export function turnSounds({ fx, over }) {
   const sounds = [];
-  if (fx.action === 'parry' || fx.action === 'riposte') sounds.push('parry');
-  if (fx.action === 'potion' || fx.action === 'breath') sounds.push('potion');
+  if (fx.action === 'parry' || fx.action === 'riposte' || fx.action === 'anvil') sounds.push('parry');
+  if (fx.action === 'potion' || fx.action === 'breath' || fx.action === 'rally') sounds.push('potion');
   if (fx.dealt) sounds.push('hit');
   if (fx.taken) sounds.push('hurt');
   if (over) sounds.push(over === 'won' ? 'win' : 'lose');

@@ -3,6 +3,7 @@ import { CATALOG, valueOf } from './shop.js';
 import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
 import { GEAR, SLOT_NAMES, drawGear, projectOf, wearerOf } from './gear.js';
 import { visible as readable } from './text.js';
+import { FEATS, drawReward } from './feats.js';
 
 // decos.webp : six cases carrées, dans l'ordre du catalogue.
 const CELL = 160;
@@ -65,14 +66,26 @@ export function createShop({ box, el, button, post, sound = { play() {} } }) {
       node.style.left = `${item.x}%`;
       node.style.top = `${item.y}%`;
     }
+    // Les décorations gagnées par les hauts faits : elles ne s'achètent pas.
+    for (const { name, deco } of FEATS.filter((feat) => feat.deco && state.feats?.includes(feat.id))) {
+      const node = room.appendChild(document.createElement('canvas'));
+      node.className = 'deco';
+      drawReward(node, deco.cell);
+      node.title = name;
+      node.style.width = `${deco.size}%`;
+      node.style.left = `${deco.x}%`;
+      node.style.top = `${deco.y}%`;
+    }
   }
 
   // Ce qui se vend : les objets d'après la mise en place, de tous les héros présents.
   const sellables = () => agents.flatMap((agent) => bagOf(agent).filter((item) => item.sellable).map((item) => ({ agent, item })));
 
+  const lootKey = (items) => JSON.stringify(items.map(({ agent, item }) => [agent.id, item.id, item.rarity]));
+
   function showLoot() {
     const items = sellables();
-    sellListed = JSON.stringify(items.map(({ agent, item }) => [agent.id, item.id]));
+    sellListed = lootKey(items);
     const sellAll = el('li', null);
     el('span', sellAll, 'Les objets communs n’ont pas d’autre usage.');
     // Compté par le serveur : il connaît aussi les communs des sessions fermées, que la salle ne montre pas.
@@ -85,6 +98,21 @@ export function createShop({ box, el, button, post, sound = { play() {} } }) {
       update();
     });
     all.disabled = !commons;
+    // La forge : un héros qui a trois communs peut en faire un rare.
+    const forges = [...new Map(items.map(({ agent }) => [agent.id, agent])).values()]
+      .filter((agent) => items.filter((entry) => entry.agent === agent && entry.item.rarity === 'common').length >= 3)
+      .map((agent) => {
+        const row = el('li', null, '', 'forge');
+        el('span', row, `⚒ Forge de ${readable(agent.name)} : 3 communs deviennent 1 rare.`);
+        button(row, 'Forger', 'buy', async () => {
+          const answer = await post('/api/forge', { id: agent.id });
+          if (answer.coins === undefined) return;
+          if (answer.ok) sound.play('buy');
+          state = answer;
+          update();
+        });
+        return row;
+      });
     const rows = items.map(({ agent, item }) => {
       const row = el('li', null);
       const canvas = el('canvas', row, '', 'ware');
@@ -102,7 +130,7 @@ export function createShop({ box, el, button, post, sound = { play() {} } }) {
       });
       return row;
     });
-    list.replaceChildren(sellAll, ...(rows.length ? rows : [el('li', null, 'Rien à vendre : une quête réussie dépose un objet.')]));
+    list.replaceChildren(sellAll, ...forges, ...(rows.length ? rows : [el('li', null, 'Rien à vendre : une quête réussie dépose un objet.')]));
   }
 
   function update() {
@@ -189,7 +217,7 @@ export function createShop({ box, el, button, post, sound = { play() {} } }) {
       agents = present;
       // La liste des héros ouverte suit les sessions, sans se reconstruire à chaque message.
       // Le butin vendu ou gagné se met à jour sans recharger la page.
-      if (showing && page === 'loot' && state && sellListed !== JSON.stringify(sellables().map(({ agent, item }) => [agent.id, item.id]))) update();
+      if (showing && page === 'loot' && state && sellListed !== lootKey(sellables())) update();
       if (showing && giving && state && listed !== JSON.stringify([...new Set(agents.filter((agent) => agent.status !== 'ended').map(projectOf))])) update();
       // Relu à chaque entrée dans la salle : le desk n'annonce pas les pièces gagnées.
       if (!box.hidden && !visible) load();

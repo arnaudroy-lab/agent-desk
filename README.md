@@ -153,6 +153,20 @@ Quand la quête d’un agent résiste (un échec d’outil, ou plus de trois min
 
 Le jeu a ses effets et ses musiques « 8 bits », créés par le navigateur, sans fichier audio : coups et parades en duel, achats et ventes, portes des bâtiments, niveau gagné, et un signal quand un agent a besoin de toi (l’app Mac garde le sien, réglé dans son menu). La musique suit la taverne, la carte ou le duel. Tout se règle dans ⚙, onglet **Son** (effets, musique, volume), appareil par appareil. Au départ, les effets sont activés et la musique coupée. Aucun son ne part avant un premier clic ou toucher.
 
+### Forge, bestiaire et hauts faits
+
+Dans l’onglet **Butin** de la boutique, la **forge** change trois objets communs d’un héros en un objet rare : les pièces restent les mêmes, mais le rare gardé donne une potion de duel.
+
+Le panthéon tient un **bestiaire** des quinze monstres (les trois des projets et les douze des arènes) et six **hauts faits**, acquis une fois pour toutes. Certains paient des pièces, d’autres accrochent à la taverne une décoration qui ne s’achète pas : 10 dragons, 50 monstres de projet, le bestiaire complet, 5 objets forgés, une quête réussie sept jours de suite, un titan abattu.
+
+### Classes
+
+La classe de la fiche, d’après ce que l’agent a le plus fait, donne une technique en duel, une fois par combat : **Éclaireur** (Repérage, ignore carapace et esquive), **Forgeron** (Enclume, bloque le coup), **Guerrier** (Taillade, frappe une fois et demie), **Capitaine** (Renforts, frappe plus fort et rend 8 PV).
+
+### Titan de la semaine
+
+Un titan de 60 points de vie menace la carte du lundi au dimanche. Chaque quête réussie, tous projets confondus, lui en retire 1, 3 si elle a fait paraître un golem ou un gobelin, 10 contre un dragon. Un appui sur son panneau ouvre le panthéon.
+
 ## Codex et Cursor
 
 Leurs agents apparaissent dans le même desk, une fois les hooks installés :

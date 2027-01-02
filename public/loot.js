@@ -34,6 +34,8 @@ export function lootFor(quest) {
 // « since » sépare les objets déjà encaissés d'avant la vente de ceux qui se vendent ; sans lui, rien ne se vend.
 export const bagOf = (agent) => (agent.quests ?? []).map(lootFor).filter(Boolean)
   .filter((item) => !agent.loot?.sold.includes(item.id))
+  // La forge élève un commun au rang de rare, potion de duel comprise.
+  .map((item) => (agent.loot?.forged?.includes(item.id) ? { ...item, rarity: 'rare' } : item))
   .map((item) => ({ ...item, sellable: item.at >= (agent.loot?.since ?? Infinity) }))
   .reverse();
 

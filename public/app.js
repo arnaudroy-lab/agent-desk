@@ -1194,7 +1194,7 @@ const world = createWorld({ box: document.getElementById('tavern'), el, button, 
   else if (site === 'hall') pantheon.open();
   else chronicle.show(site === 'caravan' ? 'week' : 'day');
 }, busy: () => Boolean(selected) || team.opened || chronicle.opened || newAgent.opened || pantheon.opened || !configBox.hidden });
-const pantheon = createPantheon({ box: document.getElementById('tavern'), el, button, spriteOptions, agents: () => agents, cleared: () => cleared });
+const pantheon = createPantheon({ box: document.getElementById('tavern'), el, button, post, spriteOptions, agents: () => agents, cleared: () => cleared });
 const chronicle = createChronicle({ box: document.getElementById('chronicle'), el, button, post, before: () => { team.close(); closeConfig(); close(); } });
 document.getElementById('chronicle-open').onclick = chronicle.toggle;
 const newAgent = createNewAgent({

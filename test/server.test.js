@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/regions.js', '/places.webp', '/sites.webp', '/pantheon.js', '/sound.js', '/sound-pane.js', '/trophies.webp', '/region-forest.webp', '/region-mountains.webp', '/region-volcano.webp', '/region-lake.webp', '/region-desert.webp', '/region-yard.webp', '/region-plains.webp', '/region-crypt.webp', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/regions.js', '/places.webp', '/sites.webp', '/pantheon.js', '/sound.js', '/feats.js', '/sound-pane.js', '/trophies.webp', '/region-forest.webp', '/region-mountains.webp', '/region-volcano.webp', '/region-lake.webp', '/region-desert.webp', '/region-yard.webp', '/region-plains.webp', '/region-crypt.webp', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -365,4 +365,14 @@ test('chaque agent porte son butin vendu', async (t) => {
   const { registry, server } = await setup(t, { lootOf: (id) => ({ sold: id === 's1' ? [1] : [], since: 9 }) });
   registry.applyHook({ session_id: 's1', cwd: '/x/a', hook_event_name: 'SessionStart' });
   assert.deepEqual(server.snapshot().agents[0].loot, { sold: [1], since: 9 });
+});
+
+test('la forge et les hauts faits passent par l’API', async (t) => {
+  const forged = [];
+  const { port } = await setup(t, { forge: (id) => forged.push(id) > 0, feats: () => ({ list: [] }), tavern: () => ({ coins: 1 }) });
+  const ask = async (path, body) => JSON.parse((await call(port, path, { headers: { 'content-type': 'application/json', 'x-desk-token': TOKEN }, body: JSON.stringify(body) })).body);
+  assert.equal((await ask('/api/forge', { id: 's' })).ok, true);
+  assert.equal((await ask('/api/forge', { id: 5 })).ok, false);
+  assert.deepEqual(forged, ['s']);
+  assert.deepEqual(await ask('/api/feats', {}), { ok: true, list: [] });
 });

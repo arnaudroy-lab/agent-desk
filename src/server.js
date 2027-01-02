@@ -54,6 +54,8 @@ const FILES = {
   '/places.webp': ['places.webp', 'image/webp'],
   '/sites.webp': ['sites.webp', 'image/webp'],
   '/pantheon.js': ['pantheon.js', 'text/javascript; charset=utf-8'],
+  '/feats.js': ['feats.js', 'text/javascript; charset=utf-8'],
+  '/rewards.webp': ['rewards.webp', 'image/webp'],
   '/sound.js': ['sound.js', 'text/javascript; charset=utf-8'],
   '/sound-pane.js': ['sound-pane.js', 'text/javascript; charset=utf-8'],
   '/trophies.webp': ['trophies.webp', 'image/webp'],
@@ -117,7 +119,7 @@ async function readBody(req, limit = BODY_LIMIT, cut = false) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, sell, sellCommons, lootOf, equip, gearOf, ownedGear, victory, cleared, titlesOf, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, sell, sellCommons, lootOf, forge, feats, equip, gearOf, ownedGear, victory, cleared, titlesOf, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
   const viewers = new Set();
   const distant = new Map(); // flux d'un téléphone → son identifiant
   const cut = (match) => {
@@ -259,6 +261,13 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       if (ok) broadcast();
       return { ok, ...tavern() };
     },
+    '/api/forge': (body) => {
+      if (!forge) return { ok: false };
+      const ok = typeof body.id === 'string' && forge(body.id);
+      if (ok) broadcast();
+      return { ok, ...tavern() };
+    },
+    '/api/feats': () => (feats ? { ok: true, ...feats() } : { ok: false }),
     '/api/victory': (body) => {
       const ok = Boolean(victory?.(body.arena, body.project));
       if (ok) broadcast();

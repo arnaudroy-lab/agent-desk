@@ -580,3 +580,16 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 #config .sound-pane input[type="checkbox"] { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
 #config .sound-pane input[type="range"] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 #config .sound-pane label { flex-direction: row; justify-content: flex-start; align-items: center; margin: 0; }
+
+/* Le titan de la semaine, dans le coin de la carte : les flèches gardent les milieux. */
+.world .titan-sign { position: absolute; top: 4px; left: 4px; z-index: 2; display: grid; grid-template-columns: 26px auto; align-items: center; gap: 0 5px; width: auto; max-width: 40%; margin: 0; padding: 2px 6px 2px 3px; border: 1px solid #e8e6df; border-radius: 3px; background: #17120ee6; color: #f4e6c8; font: 700 10px/1.4 ui-monospace, Menlo, monospace; text-align: left; white-space: nowrap; cursor: pointer; }
+.world .titan-sign[hidden] { display: none; }
+.world .titan-sign canvas { grid-row: span 2; width: 26px; height: 26px; }
+.world .titan-sign progress, .pantheon .titan progress { width: 100%; height: 6px; accent-color: #d64b3c; }
+.world .titan-sign.slain canvas, .pantheon canvas.unknown { filter: brightness(0) opacity(.6); }
+.pantheon .titan { display: flex; align-items: center; gap: 12px; }
+.pantheon .titan canvas { width: 96px; height: 96px; flex: none; }
+.pantheon .titan span { flex: 1; min-width: 0; }
+.pantheon li.muted strong { opacity: .6; }
+.pantheon .bestiary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
+.shop li.forge { border-style: dashed; }

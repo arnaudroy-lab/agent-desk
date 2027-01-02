@@ -149,7 +149,7 @@ test('vente et pivot se gardent après redémarrage', async () => {
   store.sell('s', fresh(0, 5).startedAt);
   await store.save();
   const again = sellStore(path, 5e9);
-  assert.deepEqual(again.lootOf('s'), { sold: [fresh(0, 5).startedAt], since: PIVOT });
+  assert.deepEqual(again.lootOf('s'), { sold: [fresh(0, 5).startedAt], forged: [], since: PIVOT });
   assert.equal(again.tavern().coins, 3);
 });
 
