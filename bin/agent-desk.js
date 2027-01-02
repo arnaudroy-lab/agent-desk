@@ -22,6 +22,7 @@ import { createFolderStore } from '../src/folders.js';
 import { createLauncher } from '../src/launcher.js';
 import { createPhoneStore } from '../src/phones.js';
 import { createLan } from '../src/lan.js';
+import { systemLanguage } from '../src/system-language.js';
 
 // Un autre port sert aux essais : les hooks installés, eux, visent toujours 4517.
 const PORT = Number(process.env.AGENT_DESK_PORT ?? 4517);
@@ -55,7 +56,7 @@ async function start() {
   });
   // Sans les hooks, un agent lancé resterait muet et ses autorisations seraient toutes refusées.
   const canLaunch = async () => (await hooks.list()).some((h) => h.tool === 'claude' && h.state === 'installed');
-  const server = await startServer({ phones: createPhoneStore({ path: PHONES }), lan: createLan({ dir: HOME }), launcher, folders, canLaunch, port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
+  const server = await startServer({ systemLang: await systemLanguage(), phones: createPhoneStore({ path: PHONES }), lan: createLan({ dir: HOME }), launcher, folders, canLaunch, port: PORT, token, registry, pending: createPending(), forceStop, settings, hooks, chronicle: store.chronicle, world: store.world,
     usage: () => store.usage(), week: () => store.week(), tavern: () => store.tavern(), buy: (item) => store.buy(item),
     sell: (id, started) => store.sell(id, started), sellCommons: () => store.sellCommons(), lootOf: (id) => store.lootOf(id), forge: (id) => store.forge(id), feats: () => store.feats(),
     equip: (project, slot, item) => store.equip(project, slot, item), gearOf: store.gearOf, ownedGear: store.owned, victory: (arena, project) => store.clear(arena, project), cleared: store.cleared, titlesOf: store.titlesOf, openFolder: openProject });

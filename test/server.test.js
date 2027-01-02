@@ -141,7 +141,7 @@ test('arrêt et arrêt forcé par l’API', async (t) => {
 
 test('tous les fichiers de la page sont servis', async (t) => {
   const { port } = await setup(t);
-  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/regions.js', '/places.webp', '/sites.webp', '/pantheon.js', '/sound.js', '/feats.js', '/sound-pane.js', '/trophies.webp', '/region-forest.webp', '/region-mountains.webp', '/region-volcano.webp', '/region-lake.webp', '/region-desert.webp', '/region-yard.webp', '/region-plains.webp', '/region-crypt.webp', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp']) {
+  for (const path of ['/', '/companions.html', '/companions.js', '/companions.css', '/celebrate.js', '/alerts.js', '/tavern.js', '/boss.js', '/chronicle.js', '/saga.js', '/app.js', '/sprite.js', '/grid.js', '/text.js', '/style.css', '/levelup.css', '/shop.js', '/shop-view.js', '/gear.js', '/arenas.js', '/regions.js', '/places.webp', '/sites.webp', '/pantheon.js', '/sound.js', '/feats.js', '/sound-pane.js', '/trophies.webp', '/region-forest.webp', '/region-mountains.webp', '/region-volcano.webp', '/region-lake.webp', '/region-desert.webp', '/region-yard.webp', '/region-plains.webp', '/region-crypt.webp', '/arena-forest.webp', '/arena-crypt.webp', '/arena-volcano.webp', '/foes-forest.webp', '/foes-crypt.webp', '/foes-volcano.webp', '/equip.webp', '/report.js', '/loot.js', '/decos.webp', '/i18n/index.js', '/i18n/fr.js', '/i18n/en.js']) {
     assert.equal((await call(port, path, { method: 'GET' })).status, 200, path);
   }
   for (const stage of ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']) {
@@ -375,4 +375,15 @@ test('la forge et les hauts faits passent par l’API', async (t) => {
   assert.equal((await ask('/api/forge', { id: 5 })).ok, false);
   assert.deepEqual(forged, ['s']);
   assert.deepEqual(await ask('/api/feats', {}), { ok: true, list: [] });
+});
+
+test('la langue se règle depuis la page, avec le jeton, et voyage dans la trame', async (t) => {
+  const { port } = await setup(t, { systemLang: 'fr' });
+  const viewer = await watch(port, t);
+  assert.deepEqual([viewer.messages.at(-1).language, viewer.messages.at(-1).lang], ['auto', 'fr']);
+  assert.equal((await call(port, '/api/settings', { body: { language: 'en' } })).status, 401);
+  const saved = await call(port, '/api/settings', { headers: auth, body: { language: 'en' } });
+  assert.deepEqual(JSON.parse(saved.body), { ok: true });
+  await until(() => viewer.messages.at(-1).lang === 'en');
+  assert.deepEqual([viewer.messages.at(-1).language, viewer.messages.at(-1).holdSeconds], ['en', 0]);
 });

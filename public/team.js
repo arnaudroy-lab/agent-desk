@@ -1,4 +1,5 @@
 // Vue « Équipe » façon jeu de rôle : l'agent en chef, ses sous-agents en compagnons.
+import { getLang, t } from './i18n/index.js';
 import { helperStage } from './levels.js';
 import { drawSprite } from './sprite.js';
 
@@ -21,8 +22,8 @@ export function memberRow({ el, visible, ago }, helper) {
   drawSprite(canvas, sprite.status, 0, sprite.options);
   const sheet = el('div', node);
   el('strong', sheet, visible(helper.type));
-  el('p', sheet, `${helper.actions} action${helper.actions > 1 ? 's' : ''} · ${gone ? `durée ${lasted(helper)}` : `lancé ${ago(helper.startedAt)}`}`, 'muted');
-  el('p', sheet, visible(helper.activity) || (gone ? 'Mission accomplie' : 'Démarre'), 'muted');
+  el('p', sheet, `${t('count.actions', helper.actions)} · ${gone ? t('helper.lasted', lasted(helper)) : t('helper.started', ago(helper.startedAt))}`, 'muted');
+  el('p', sheet, visible(helper.activity) || t(gone ? 'helper.done' : 'helper.starting'), 'muted');
   return { node, sprite };
 }
 
@@ -55,11 +56,11 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     hero(node, spriteOptions(agent), agent.status);
     const sheet = el('div', node);
     el('h2', sheet, agent.name);
-    el('p', sheet, `${appOf(agent)} · Niv. ${agent.pet?.level ?? 1} · ${gradeLabel(agent)}`, 'muted');
+    el('p', sheet, `${appOf(agent)} · ${t('level.short', agent.pet?.level ?? 1)} · ${gradeLabel(agent)}`, 'muted');
     // Les points de vie sont le contexte qui reste ; sans taille connue (Cursor), pas de barre inventée.
-    if (agent.contextSize) gauge(sheet, 'PV', 1 - agent.context, 'hp', `${Math.round((1 - agent.context) * 100)} %`);
+    if (agent.contextSize) gauge(sheet, t('unit.hp'), 1 - agent.context, 'hp', `${Math.round((1 - agent.context) * 100)} %`);
     const { into = 0, needed = 1, level = 1 } = agent.pet ?? {};
-    gauge(sheet, 'XP', into / needed, 'xp', `niveau ${level + 1}`);
+    gauge(sheet, 'XP', into / needed, 'xp', t('level.next', level + 1));
     el('p', sheet, `▶ ${activityLabel(agent)}${agent.activity ? ` · ${agent.activity}` : ''}`, 'action');
     return node;
   }
@@ -85,20 +86,20 @@ export function createTeamView({ box, el, button, visible, ago, appOf, gradeLabe
     const departed = agent.departed ?? [];
     // Reconstruire à chaque image ferait sauter le défilement : seulement quand quelque chose change.
     // La minute en fait partie : sinon « lancé à l'instant » resterait figé.
-    const next = JSON.stringify([Math.floor(Date.now() / 60000), agent.id, agent.name, agent.status, agent.activity, agent.context, agent.pet, agent.helpers, departed, gradeLabel(agent)]);
+    const next = JSON.stringify([Math.floor(Date.now() / 60000), agent.id, agent.name, agent.status, agent.activity, agent.context, agent.pet, agent.helpers, departed, gradeLabel(agent), getLang()]);
     if (next === signature) return;
     signature = next;
     sprites = [];
     const card = el('div', null, '', 'card');
-    el('h3', card, `Équipe · ${visible(agent.name)}`, 'team-title');
+    el('h3', card, `${t('card.team')} · ${visible(agent.name)}`, 'team-title');
     const body = el('div', card, '', 'body');
     body.append(leader(agent));
     const list = el('ul', body, '', 'members');
     for (const helper of [...agent.helpers, ...departed]) list.append(companion(helper));
-    if (!agent.helpers.length && !departed.length) el('p', body, 'Tous les robots sont rentrés.', 'muted');
-    el('p', body, 'Échap ferme · ← → équipe suivante', 'muted');
+    if (!agent.helpers.length && !departed.length) el('p', body, t('team.allBack'), 'muted');
+    el('p', body, t('team.keys'), 'muted');
     const bar = el('div', el('div', card, '', 'foot'), '', 'bar');
-    button(bar, '‹', 'back', close).setAttribute('aria-label', 'Retour');
+    button(bar, '‹', 'back', close).setAttribute('aria-label', t('common.back'));
     box.replaceChildren(card);
   }
 

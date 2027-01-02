@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 import { helperStage } from './levels.js';
 
 export const PAGE_SIZE = 16;
@@ -48,17 +49,17 @@ export function companions(agents, max = 5) {
 // La bulle reste vide tant que l'agent n'a rien à dire : un bureau calme.
 export function bubbleText(agent) {
   const request = agent.requests[0];
-  if (request?.kind === 'permission') return `Autoriser ${request.toolInput.command ?? request.toolInput.file_path ?? request.toolName} ?`;
-  if (request?.kind === 'question') return request.toolInput.questions[0]?.question ?? 'J’ai une question.';
-  if (request) return 'J’ai fini, à toi.';
-  if (agent.status === 'waiting') return 'Je t’attends.';
-  return agent.unseen ? 'Terminé !' : '';
+  if (request?.kind === 'permission') return t('request.allowTool', request.toolInput.command ?? request.toolInput.file_path ?? request.toolName);
+  if (request?.kind === 'question') return request.toolInput.questions[0]?.question ?? t('bubble.question');
+  if (request) return t('bubble.yourTurn');
+  if (agent.status === 'waiting') return t('bubble.waiting');
+  return agent.unseen ? t('bubble.done') : '';
 }
 
 // Une demande passe toujours avant la fête ; « Terminé » peut attendre.
 function partyText(agent, party, gradeName) {
   if (!party || agent.requests.length || agent.status === 'waiting') return bubbleText(agent);
-  return party.from ? `Évolution : ${gradeName(agent)} !` : `Niveau ${party.level} !`;
+  return party.from ? t('party.evolved', gradeName(agent)) : t('party.level', party.level);
 }
 
 // Ce qu'il faut aux fenêtres des compagnons et à leur menu. La clé, liée au dossier, leur rend

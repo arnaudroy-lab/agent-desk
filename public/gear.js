@@ -1,21 +1,22 @@
 // L'équipement des héros : le catalogue, ce qu'il apporte en duel et ce qui le débloque.
 import { lootFor } from './loot.js';
+import { bind, localized } from './i18n/index.js';
 
 export const SLOTS = ['weapon', 'shield', 'companion'];
-export const SLOT_NAMES = { weapon: 'Arme', shield: 'Bouclier', companion: 'Compagnon' };
+export const SLOT_NAMES = localized({}, Object.fromEntries(SLOTS.map((slot) => [slot, `slot.${slot}`])));
 
 // L'ordre est celui des cases de equip.webp.
 export const GEAR = [
-  { id: 'shortsword', slot: 'weapon', name: 'Épée courte', price: 20, bosses: 0, bonus: 1 },
-  { id: 'axe', slot: 'weapon', name: 'Hache de guerre', price: 60, bosses: 3, bonus: 2 },
-  { id: 'runeblade', slot: 'weapon', name: 'Lame runique', price: 150, bosses: 10, bonus: 3 },
-  { id: 'woodshield', slot: 'shield', name: 'Bouclier de bois', price: 15, bosses: 0, bonus: 1 },
-  { id: 'steelshield', slot: 'shield', name: 'Écu d’acier', price: 50, bosses: 3, bonus: 2 },
-  { id: 'aegis', slot: 'shield', name: 'Égide dorée', price: 120, bosses: 10, bonus: 3 },
-  { id: 'owl', slot: 'companion', name: 'Chouette', price: 30, bosses: 0, bonus: 1 },
-  { id: 'wolf', slot: 'companion', name: 'Loup', price: 90, bosses: 3, bonus: 2 },
-  { id: 'phoenix', slot: 'companion', name: 'Phénix', price: 250, bosses: 10, bonus: 3 },
-];
+  { id: 'shortsword', slot: 'weapon', price: 20, bosses: 0, bonus: 1 },
+  { id: 'axe', slot: 'weapon', price: 60, bosses: 3, bonus: 2 },
+  { id: 'runeblade', slot: 'weapon', price: 150, bosses: 10, bonus: 3 },
+  { id: 'woodshield', slot: 'shield', price: 15, bosses: 0, bonus: 1 },
+  { id: 'steelshield', slot: 'shield', price: 50, bosses: 3, bonus: 2 },
+  { id: 'aegis', slot: 'shield', price: 120, bosses: 10, bonus: 3 },
+  { id: 'owl', slot: 'companion', price: 30, bosses: 0, bonus: 1 },
+  { id: 'wolf', slot: 'companion', price: 90, bosses: 3, bonus: 2 },
+  { id: 'phoenix', slot: 'companion', price: 250, bosses: 10, bonus: 3 },
+].map((item) => localized(item, { name: `gear.${item.id}` }));
 
 export const gearById = (id) => GEAR.find((item) => item.id === id);
 
@@ -61,7 +62,7 @@ export function createGearLayer(parent) {
       layer.worn = item?.id ?? null;
       layer.canvas.hidden = !item;
       if (!item) continue;
-      layer.canvas.title = item.name;
+      bind(layer.canvas, () => item.name, 'title');
       drawGear(layer.canvas, item.id);
     }
   };

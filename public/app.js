@@ -1,12 +1,13 @@
 import { drawSprite, badgeColor, STATUSES, MOODS, STARS, STAGES, TOOL_LABELS } from './sprite.js';
-import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, threshold } from './levels.js';
+import { bind, formatNumber, formatTime, getLang, relabel, setLang, t } from './i18n/index.js';
+import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels, stageName, storedStageName, threshold } from './levels.js';
 import { createTeamView, memberRow } from './team.js';
 import { cells, pageCount, gridPages, needsYou, waitingPages } from './grid.js';
 import { swipeStep, createWheelPager, createClickGuard } from './swipe.js';
 import { createPairing, createPhonePane, createStreamGuard, createReloader } from './phone.js';
 import { createNewAgent, newAgentSlot, resumeCommand } from './new-agent.js';
 import { visible } from './text.js';
-import { SKILLS, TROPHIES, classOf, skillScore, trophiesFor } from './saga.js';
+import { SKILLS, TROPHIES, classOf, questTitle, skillScore, trophiesFor } from './saga.js';
 import { createLevelWatch, partyStage, createPartyBell } from './celebrate.js';
 import { createAlertWatch } from './alerts.js';
 import { createShop } from './shop-view.js';
@@ -15,13 +16,22 @@ import { createDuel } from './duel.js';
 import { createWorld } from './world.js';
 import { bossFor, drawBoss } from './boss.js';
 import { unsentWins } from './arenas.js';
-import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
+import { bagOf, drawItem, lootLabel } from './loot.js';
 import { valueOf } from './shop.js';
 import { GEAR, SLOTS, SLOT_NAMES, createGearLayer, drawGear, projectOf } from './gear.js';
 import { createChronicle } from './chronicle.js';
 import { createPantheon } from './pantheon.js';
 import { createSound } from './sound.js';
 import { createSoundPane } from './sound-pane.js';
+
+// Avant la première trame du desk (et à l'association d'un téléphone), seul le navigateur dit la langue.
+setLang(navigator.language?.startsWith('fr') ? 'fr' : 'en');
+document.documentElement.lang = getLang();
+for (const [marker, attribute] of [['i18n', null], ['i18nTitle', 'title'], ['i18nAriaLabel', 'aria-label']]) {
+  for (const node of document.querySelectorAll('*')) {
+    if (node.dataset[marker]) bind(node, () => t(node.dataset[marker]), attribute);
+  }
+}
 
 const tilesBox = document.getElementById('tiles');
 const pagesBox = document.getElementById('pages');
@@ -119,15 +129,15 @@ function requestView(request) {
     const { ok } = await post('/api/decide', { id: request.id, decision });
     if (ok) return;
     controls.forEach((c) => (c.disabled = false));
-    error.textContent = 'Décision non prise en compte : la demande a peut-être déjà été traitée.';
+    error.textContent = t('request.notTaken');
   }
 
-  const passButton = () => controls.push(button(row, `Répondre dans ${appOf(agents.find((a) => a.requests.some((r) => r.id === request.id)))}`, '', () => decide({ type: 'pass' })));
+  const passButton = () => controls.push(button(row, t('request.answerIn', appOf(agents.find((a) => a.requests.some((r) => r.id === request.id)))), '', () => decide({ type: 'pass' })));
 
   // Fin de tour retenue : la réponse se tape dans le champ du bas, ici on peut seulement le libérer.
   if (request.kind === 'reply') {
-    const until = new Date(request.expiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    el('strong', box, `Il a fini et attend ta réponse jusqu’à ${until}.`);
+    const until = formatTime(request.expiresAt);
+    el('strong', box, t('request.heldUntil', until));
     if (request.question) {
       // La question est montrée avec les boutons : on ne répond pas à ce qu'on n'a pas lu.
       el('p', box, request.question);
@@ -138,26 +148,26 @@ function requestView(request) {
         const { ok } = await post('/api/message', { sessionId, text });
         if (ok) return;
         controls.forEach((c) => (c.disabled = false));
-        error.textContent = 'Réponse non envoyée : la demande a peut-être déjà été traitée.';
+        error.textContent = t('request.answerNotSent');
       };
-      for (const word of ['Oui', 'Non']) controls.push(button(row, word, '', () => answer(word)));
+      for (const word of [t('request.yes'), t('request.no')]) controls.push(button(row, word, '', () => answer(word)));
     }
-    controls.push(button(row, 'Arrêter maintenant', '', () => decide({ type: 'pass' })));
+    controls.push(button(row, t('request.stopNow'), '', () => decide({ type: 'pass' })));
     box.append(error, row);
     return box;
   }
 
   if (request.kind === 'permission') {
-    el('strong', box, `Autoriser ${request.toolName} ?`);
-    if (request.helper) el('p', box, `Demandé par le sous-agent ${request.helper}`, 'muted');
+    el('strong', box, t('request.allowTool', request.toolName));
+    if (request.helper) el('p', box, t('request.fromHelper', request.helper), 'muted');
     const main = request.toolInput.command ?? request.toolInput.file_path;
     if (main) el('pre', box, String(main));
     // L'entrée complète reste visible : rien n'est autorisé sans pouvoir être lu.
     el('pre', box, JSON.stringify(request.toolInput, null, 2));
-    controls.push(button(row, 'Autoriser', 'allow', () => {
+    controls.push(button(row, t('request.allow'), 'allow', () => {
       if (Date.now() >= armedAt) decide({ type: 'allow' });
     }));
-    controls.push(button(row, 'Refuser', 'deny', () => decide({ type: 'deny' })));
+    controls.push(button(row, t('request.deny'), 'deny', () => decide({ type: 'deny' })));
   } else {
     const readers = request.toolInput.questions.map((q, index) => {
       const fieldset = el('fieldset', box);
@@ -174,7 +184,7 @@ function requestView(request) {
       });
       const free = el('input', fieldset);
       free.type = 'text';
-      free.placeholder = 'Autre réponse';
+      free.placeholder = t('request.other');
       return () => {
         const picked = inputs.filter((i) => i.checked).map((i) => i.value);
         const other = free.value.trim();
@@ -183,14 +193,14 @@ function requestView(request) {
         return [q.question, values.join(', ')];
       };
     });
-    controls.push(button(row, 'Envoyer', 'allow', () => {
+    controls.push(button(row, t('common.send'), 'allow', () => {
       const entries = readers.map((read) => read());
-      if (entries.some(([, value]) => !value)) return void (error.textContent = 'Réponds à chaque question.');
+      if (entries.some(([, value]) => !value)) return void (error.textContent = t('request.answerAll'));
       decide({ type: 'answer', answers: Object.fromEntries(entries) });
     }));
   }
   // Sans terminal, « répondre dans Claude » n'existe pas : ne rien répondre vaut refus.
-  if (agents.find((a) => a.requests.some((r) => r.id === request.id))?.launched) el('p', box, 'Sans réponse, elle sera refusée au bout de 10 minutes.', 'muted');
+  if (agents.find((a) => a.requests.some((r) => r.id === request.id))?.launched) el('p', box, t('request.expires'), 'muted');
   else passButton();
   box.append(error, row);
   return box;
@@ -203,11 +213,14 @@ const spriteOptions = (agent) => {
 };
 // Dans quel outil répondre ; Claude est le cas courant.
 const appOf = (agent) => TOOL_LABELS[agent?.tool] ?? 'Claude';
-const levelLabel = (agent) => `Niv. ${agent.pet?.level ?? 1}`;
-const gradeLabel = (agent) => `${(levels[agent.tool] ?? levels.claude).stages[STAGES.indexOf(stageOf(agent))]?.name} ${'★'.repeat(STARS[stageOf(agent)])}`;
-const thousands = (n) => `${(n / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k`;
+const levelLabel = (agent) => t('level.short', agent.pet?.level ?? 1);
+const gradeLabel = (agent) => {
+  const name = (levels[agent.tool] ?? levels.claude).stages[STAGES.indexOf(stageOf(agent))]?.name;
+  return `${stageName(name, stageOf(agent))} ${'★'.repeat(STARS[stageOf(agent)])}`;
+};
+const thousands = (n) => `${formatNumber(n / 1000, { maximumFractionDigits: 1 })} k`;
 const activityLabel = (agent) => {
-  if (agent.stuck) return 'Sans nouvelle depuis 10 min';
+  if (agent.stuck) return t('agent.silent');
   const mood = agent.status === 'working' || (agent.status === 'idle' && agent.mood === 'done') ? MOODS[agent.mood] : null;
   return mood ?? STATUSES[agent.status].label;
 };
@@ -240,25 +253,25 @@ function updateTile(tile, agent) {
   tile.root.style.setProperty('--context', agent.context ?? 0);
   tile.root.setAttribute('aria-pressed', String(selected === agent.id));
   tile.root.dataset.launched = String(Boolean(agent.launched));
-  tile.root.title = `${visible(agent.name)} : ${activityLabel(agent)} · ${gradeLabel(agent)}`;
+  tile.root.title = `${visible(agent.name)}${t('punct.colon')}${activityLabel(agent)} · ${gradeLabel(agent)}`;
   tile.name.textContent = visible(agent.name);
   // Compteur court : avec le nom de l'outil devant, le libellé complet était coupé sur la tuile.
   const helpers = agent.subagents ? ` · +${agent.subagents}` : '';
   tile.root.dataset.unseen = String(agent.unseen);
   // La place manque sur une tuile : tant qu'une commande tourne, elle remplace le niveau (visible dans la fiche).
   const running = agent.background.length;
-  tile.meta.textContent = running ? `⏳ arrière-plan${running > 1 ? ` (${running})` : ''}` : `${appOf(agent)} · ${agent.unseen ? 'fini' : levelLabel(agent)}${helpers}`;
+  tile.meta.textContent = running ? t('tile.background', running) : `${appOf(agent)} · ${agent.unseen ? t('tile.done') : levelLabel(agent)}${helpers}`;
   tile.root.dataset.background = String(running > 0);
   // Le silence prime sur le niveau et sur l'arrière-plan : c'est ce qui demande un coup d'œil.
   tile.root.dataset.stuck = String(Boolean(agent.stuck));
-  if (agent.stuck) tile.meta.textContent = '⚠ sans nouvelle';
+  if (agent.stuck) tile.meta.textContent = t('tile.silent');
   const party = parties.get(agent.id);
   tile.root.classList.toggle('party', Boolean(party));
   tile.aura.classList.toggle('party', Boolean(party));
   // La nouveauté prend la place du compteur, le temps de la fête.
-  if (party) tile.meta.textContent = party.from ? 'Évolution !' : `Niveau ${party.level} !`;
-  if (running) tile.root.title += ' · commande en arrière-plan';
-  if (agent.launched) tile.root.title += ' · lancé ici';
+  if (party) tile.meta.textContent = party.from ? t('party.evolution') : t('party.level', party.level);
+  if (running) tile.root.title += ` · ${t('tile.backgroundHint')}`;
+  if (agent.launched) tile.root.title += ` · ${t('agent.launchedHere')}`;
   const boss = bossFor(agent, Date.now());
   tile.boss.hidden = !boss;
   if (boss) {
@@ -313,14 +326,14 @@ function renderTiles() {
         render();
       });
       // Le point ne dit rien à un lecteur d'écran : le numéro reste dans son nom.
-      pageButtons[i].setAttribute('aria-label', `Grille ${i + 1}`);
+      bind(pageButtons[i], () => t('grid.page', i + 1), 'aria-label');
     }
     pageButtons[i].className = waiting.has(i) ? 'waiting' : '';
     pageButtons[i].setAttribute('aria-pressed', String(i === page));
     return pageButtons[i];
   }));
   empty.hidden = inTavern || list.length > 0;
-  empty.textContent = view === 'need' ? 'Personne n’a besoin de toi.' : 'Aucun agent en cours.';
+  empty.textContent = view === 'need' ? t('grid.nobody') : t('grid.empty');
 }
 
 const gridBox = document.getElementById('grid');
@@ -370,12 +383,12 @@ gridBox.addEventListener('wheel', (event) => {
 // La fiche est construite une fois par agent puis mise à jour, pour ne pas voler le focus ni la saisie.
 let card = null;
 const SEGMENTS = 24;
-const DETAIL = { input: 'Entrée', output: 'Sortie', cacheRead: 'Cache lu', cacheWrite: 'Cache écrit' };
-const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} M` : n >= 1000 ? thousands(n) : String(n));
+const DETAIL = ['input', 'output', 'cacheRead', 'cacheWrite'];
+const tokens = (n) => (n >= 1_000_000 ? `${formatNumber(n / 1_000_000, { maximumFractionDigits: 1 })} M` : n >= 1000 ? thousands(n) : String(n));
 const ago = (at) => {
   const minutes = Math.max(0, Math.round((Date.now() - at) / 60000));
-  if (minutes < 1) return 'à l’instant';
-  return minutes < 60 ? `il y a ${minutes} min` : `il y a ${Math.round(minutes / 60)} h`;
+  if (minutes < 1) return t('ago.now');
+  return minutes < 60 ? t('ago.minutes', minutes) : t('ago.hours', Math.round(minutes / 60));
 };
 
 function buildCard(id) {
@@ -401,32 +414,32 @@ function buildCard(id) {
     const heading = el('h3', box, title);
     return { box, heading };
   };
-  const state = section('État');
+  const state = section(t('card.state'));
   const status = el('p', state.box, '', 'state');
   const cwd = el('p', state.box, '', 'muted');
-  button(state.box, 'Aller au projet', 'goto', async () => {
+  button(state.box, t('card.goto'), 'goto', async () => {
     const result = await post('/api/open', { sessionId: id });
-    error.textContent = result.ok ? '' : `Projet non ouvert : ${result.error ?? 'erreur inconnue'}`;
+    error.textContent = result.ok ? '' : t('card.gotoFailed', result.error ?? t('common.unknownError'));
   });
   const activity = el('p', state.box, '', 'muted');
   // Agents lancés par le desk : la cause d'un arrêt, puis la reprise dans un terminal.
   const failure = el('pre', state.box, '', 'failure');
   const resume = el('div', state.box, '', 'resume');
   const command = el('code', resume);
-  button(resume, 'Reprendre dans un terminal', 'goto', async (event) => {
+  button(resume, t('card.resume'), 'goto', async (event) => {
     const copied = await navigator.clipboard?.writeText(command.textContent).then(() => true, () => false);
-    event.target.textContent = copied ? '✓ Commande copiée' : 'Copie la commande ci-dessus';
+    event.target.textContent = copied ? t('card.copied') : t('card.copyManually');
   });
-  const helpers = section('Sous-agents');
+  const helpers = section(t('card.helpers'));
   const helperList = el('ul', helpers.box, '', 'members');
-  button(helpers.box, 'Équipe', 'team-open', () => team.open(id, agents));
-  const fight = section('Boss');
+  button(helpers.box, t('card.team'), 'team-open', () => team.open(id, agents));
+  const fight = section(t('card.boss'));
   fight.box.className = 'fight';
   const monster = el('canvas', fight.box);
   monster.width = monster.height = 192;
   const life = el('progress', fight.box);
   life.max = 100;
-  const hero = section('Héros');
+  const hero = section(t('card.hero'));
   const skills = el('dl', hero.box, '', 'skills');
   const bars = SKILLS.map((skill) => {
     el('dt', skills, skill.label);
@@ -435,30 +448,30 @@ function buildCard(id) {
     return { skill, bar, count: el('span', value) };
   });
   const trophies = el('ul', hero.box, '', 'trophies');
-  const equip = section('Équipement');
+  const equip = section(t('card.gear'));
   const equipList = el('div', equip.box, '', 'equip');
   const loot = el('details', body, '', 'loot');
   const lootTitle = el('summary', loot);
   const slots = el('div', loot, '', 'slots');
   const lootInfo = el('p', loot, '', 'muted');
-  const quests = section('Quêtes');
+  const quests = section(t('card.quests'));
   const questList = el('ul', quests.box, '', 'quests');
-  const background = section('Commandes en arrière-plan');
+  const background = section(t('card.background'));
   const backgroundList = el('ul', background.box, '', 'helpers');
-  const reply = section('Dernière réponse');
+  const reply = section(t('card.reply'));
   const answer = el('p', reply.box, '', 'reply');
-  const context = section('Contexte');
+  const context = section(t('card.context'));
   const bar = el('div', context.box, '', 'segments');
   const segments = Array.from({ length: SEGMENTS }, () => el('i', bar));
   const usage = el('dl', context.box);
-  const counters = Object.fromEntries(Object.entries(DETAIL).map(([key, label]) => {
+  const counters = Object.fromEntries(DETAIL.map((key) => {
     const item = el('div', usage);
-    el('dt', item, label);
+    bind(el('dt', item), () => t(`detail.${key}`));
     return [key, el('dd', item)];
   }));
   const grade = el('p', body, '', 'muted');
   const error = el('p', body, '', 'error');
-  el('p', body, 'Échap ferme · ← → passe à l’agent suivant', 'muted');
+  el('p', body, t('card.keys'), 'muted');
   // La barre du bas reste en vue : le retour est toujours à la même place, même sur une longue réponse.
   const foot = el('div', root, '', 'foot');
   // Les demandes sont épinglées juste au-dessus des boutons : c'est ce qui attend une action.
@@ -470,7 +483,7 @@ function buildCard(id) {
   const input = el('input', tell);
   input.type = 'text';
   input.maxLength = 4000;
-  const submit = el('button', tell, 'Envoyer');
+  const submit = el('button', tell, t('common.send'));
   tell.onsubmit = async (event) => {
     event.preventDefault();
     const text = input.value.trim();
@@ -481,11 +494,11 @@ function buildCard(id) {
       input.value = '';
       showField(false);
     }
-    error.textContent = ok ? '' : 'Message non envoyé : l’agent ne travaille plus.';
+    error.textContent = ok ? '' : t('card.notSent');
   };
   const bottom = el('div', foot, '', 'bar');
-  button(bottom, '‹', 'back', close).setAttribute('aria-label', 'Retour à la grille');
-  const talk = button(bottom, 'Message', 'talk', () => showField(tell.hidden));
+  button(bottom, '‹', 'back', close).setAttribute('aria-label', t('common.backToGrid'));
+  const talk = button(bottom, t('card.message'), 'talk', () => showField(tell.hidden));
   const showField = (shown) => {
     tell.hidden = !shown;
     talk.setAttribute('aria-expanded', String(shown));
@@ -500,12 +513,12 @@ function buildCard(id) {
   };
   showField(false);
   const actions = el('span', bottom, '', 'actions');
-  const stop = button(actions, 'Arrêter', 'stop', () => post('/api/stop', { sessionId: id }));
-  const end = button(actions, 'Terminer', 'end', () => post('/api/end', { sessionId: id }));
-  const force = button(actions, 'Arrêt forcé', 'force', async () => {
-    if (!confirm(`Couper le processus de « ${name.textContent} » ? Le travail en cours sera perdu.`)) return;
+  const stop = button(actions, t('card.stop'), 'stop', () => post('/api/stop', { sessionId: id }));
+  const end = button(actions, t('card.end'), 'end', () => post('/api/end', { sessionId: id }));
+  const force = button(actions, t('card.force'), 'force', async () => {
+    if (!confirm(t('card.forceConfirm', name.textContent))) return;
     const result = await post('/api/force-stop', { sessionId: id });
-    error.textContent = result.ok ? '' : `Arrêt forcé impossible : ${result.error ?? 'erreur inconnue'}`;
+    error.textContent = result.ok ? '' : t('card.forceFailed', result.error ?? t('common.unknownError'));
   });
   return {
     id, root, aura, banner, canvas, badge, level, progress, grade, name, project, status, cwd, activity, requests, tell, queued, input, submit, talk, showField,
@@ -559,7 +572,7 @@ const duration = (ms) => (ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s`
 // La fiche de personnage : caractéristiques, trophées, puis le journal des quêtes, la plus récente en tête.
 function renderSaga(card, agent) {
   const saga = agent.saga ?? {};
-  card.hero.heading.textContent = `Héros · ${classOf(saga)}`;
+  card.hero.heading.textContent = `${t('card.hero')} · ${classOf(saga)}`;
   // La barre se mesure à la caractéristique la plus forte : elle montre un profil, pas un score à battre.
   const top = Math.max(1, ...SKILLS.map((skill) => skillScore(saga, skill)));
   for (const { skill, bar, count } of card.bars) {
@@ -572,16 +585,16 @@ function renderSaga(card, agent) {
     const item = el('li', null, `★ ${trophy.name}`);
     item.title = trophy.hint;
     return item;
-  }), el('li', null, `${earned.length} / ${TROPHIES.length} trophées`, 'muted'));
+  }), el('li', null, t('card.trophyCount', earned.length, TROPHIES.length), 'muted'));
 
   const list = [...(agent.quests ?? [])].reverse().slice(0, 5);
   card.quests.box.hidden = !list.length;
   card.questList.replaceChildren(...list.map((quest) => {
     const open = quest.endedAt === null;
     const item = el('li', null, '', open ? 'open' : quest.done ? 'done' : 'lost');
-    el('strong', item, quest.title);
-    const team = quest.team ? ` · ${quest.team} compagnon${quest.team > 1 ? 's' : ''}` : '';
-    el('p', item, open ? `En cours depuis ${duration(Date.now() - quest.startedAt)}${team}` : `${quest.done ? 'Accomplie' : 'Abandonnée'} en ${duration(quest.endedAt - quest.startedAt)}${team}`, 'muted');
+    el('strong', item, questTitle(quest.title));
+    const team = quest.team ? ` · ${t('count.companions', quest.team)}` : '';
+    el('p', item, open ? `${t('quest.running', duration(Date.now() - quest.startedAt))}${team}` : `${t(quest.done ? 'quest.completed' : 'quest.dropped', duration(quest.endedAt - quest.startedAt))}${team}`, 'muted');
     return item;
   }));
 }
@@ -589,16 +602,16 @@ function renderSaga(card, agent) {
 // Le sac : le plus récent en premier, complété de cases vides pour garder la forme d'un inventaire.
 function renderBag(card, agent) {
   const items = bagOf(agent).slice(0, 24);
-  card.lootTitle.textContent = `Sac de butin · ${items.length}`;
+  card.lootTitle.textContent = t('bag.title', items.length);
   // Reconstruit seulement quand le contenu change : un clic en cours n'est pas perdu.
   const signature = items.map((item) => `${item.at}${item.sellable ? '+' : ''}`).join();
   if (signature === card.lootSignature) return;
   card.lootSignature = signature;
-  card.lootInfo.textContent = items.length ? 'Touche un objet pour voir d’où il vient et ce qu’il vaut.' : 'Une quête réussie y dépose un objet.';
+  card.lootInfo.textContent = items.length ? t('bag.hint') : t('bag.empty');
   const filled = items.map((item) => {
     // La valeur se lit ici : le choix est de vendre à la boutique ou de garder (une potion de duel pour un objet rare).
-    const worth = item.sellable ? ` · vaut ${valueOf(item)} 🪙 à la boutique` : ' · déjà encaissé';
-    const words = `${ITEMS[item.kind].name} ${RARITIES[item.rarity]} : ${visible(item.title)}${worth}`;
+    const worth = ` · ${item.sellable ? t('bag.worth', valueOf(item)) : t('bag.cashed')}`;
+    const words = `${lootLabel(item.kind, item.rarity)}${t('punct.colon')}${visible(questTitle(item.title))}${worth}`;
     const slot = button(card.slots, '', item.rarity, () => (card.lootInfo.textContent = words));
     slot.setAttribute('aria-label', words);
     slot.title = words;
@@ -636,7 +649,7 @@ function renderEquip(card, agent) {
     }
     return row;
   }).filter(Boolean);
-  card.equipList.replaceChildren(...(rows.length ? rows : [el('p', null, 'Achète des objets à l’armurerie, dans la boutique de la taverne.', 'muted')]));
+  card.equipList.replaceChildren(...(rows.length ? rows : [el('p', null, t('gear.buyHint'), 'muted')]));
 }
 
 // Coupure au dernier coup : la victoire repart au message suivant. Le desk refuse les doublons.
@@ -659,7 +672,7 @@ function renderBoss(card, agent) {
   const boss = bossFor(agent, Date.now());
   card.fight.box.hidden = !boss;
   if (!boss) return;
-  card.fight.heading.textContent = `${boss.name} · ${boss.hp} % de vie`;
+  card.fight.heading.textContent = t('boss.health', boss.name, boss.hp);
   card.life.value = boss.hp;
   drawBoss(card.monster, boss.kind, frame);
 }
@@ -689,13 +702,13 @@ function renderPanel() {
   const celebration = parties.get(agent.id);
   card.aura.classList.toggle('party', Boolean(celebration));
   card.banner.hidden = !celebration;
-  if (celebration) card.banner.textContent = celebration.from ? 'Évolution !' : `Niveau ${celebration.level} !`;
+  if (celebration) card.banner.textContent = celebration.from ? t('party.evolution') : t('party.level', celebration.level);
   card.name.textContent = visible(agent.name);
-  card.honor.textContent = agent.title ?? '';
+  card.honor.textContent = agent.titleId ? t(`arena.${agent.titleId}.title`) : '';
   const ours = agent.launched;
-  card.badge.textContent = agent.status === 'waiting' && !ours ? `Attend dans ${appOf(agent)}` : STATUSES[agent.status].label;
-  card.project.textContent = visible(`${agent.cwd.split('/').filter(Boolean).pop() ?? ''}${ours ? ' · ⌂ lancé ici' : ''}`);
-  card.status.textContent = `${activityLabel(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · fini ${ago(agent.finishedAt)}` : ''}`;
+  card.badge.textContent = agent.status === 'waiting' && !ours ? t('agent.waitingIn', appOf(agent)) : STATUSES[agent.status].label;
+  card.project.textContent = visible(`${agent.cwd.split('/').filter(Boolean).pop() ?? ''}${ours ? ` · ⌂ ${t('agent.launchedHere')}` : ''}`);
+  card.status.textContent = `${activityLabel(agent)}${agent.status === 'idle' && agent.finishedAt ? ` · ${t('agent.finished', ago(agent.finishedAt))}` : ''}`;
   card.cwd.textContent = visible(agent.cwd);
   card.activity.textContent = visible(agent.activity);
   card.failure.hidden = !ours?.error;
@@ -706,7 +719,7 @@ function renderPanel() {
   // Les finis restent listés, grisés, à la suite de ceux qui travaillent.
   const party = [...agent.helpers, ...(agent.departed ?? [])];
   card.helpers.box.hidden = !party.length;
-  card.helpers.heading.textContent = `Équipe · ${party.length}`;
+  card.helpers.heading.textContent = `${t('card.team')} · ${party.length}`;
   const rows = party.map((helper) => memberRow({ el, visible, ago }, helper));
   card.sprites = rows.map((row) => row.sprite);
   card.helperList.replaceChildren(...rows.map((row) => row.node));
@@ -720,14 +733,14 @@ function renderPanel() {
   card.backgroundList.replaceChildren(...agent.background.map((task) => {
     const item = el('li', null);
     el('strong', item, task.command);
-    el('p', item, `lancée ${ago(task.startedAt)}`, 'muted');
+    el('p', item, t('task.started', ago(task.startedAt)), 'muted');
     return item;
   }));
 
   const { pet, reply } = agent;
   card.level.textContent = pet ? `${levelLabel(agent)} · ${Math.floor((pet.into / pet.needed) * 100)} %` : '';
   card.progress.hidden = !pet;
-  card.grade.textContent = pet ? `${gradeLabel(agent)} · encore ${tokens(pet.needed - pet.into)} avant le niveau ${pet.level + 1}` : '';
+  card.grade.textContent = pet ? `${gradeLabel(agent)} · ${t('level.remaining', tokens(pet.needed - pet.into), pet.level + 1)}` : '';
   if (pet) {
     card.progress.max = pet.needed;
     card.progress.value = pet.into;
@@ -735,7 +748,7 @@ function renderPanel() {
 
   card.reply.box.hidden = !reply;
   if (reply) {
-    card.reply.heading.textContent = reply.at ? `Dernière réponse · ${ago(reply.at)}` : 'Dernière réponse';
+    card.reply.heading.textContent = reply.at ? `${t('card.reply')} · ${ago(reply.at)}` : t('card.reply');
     // Réécrire le même texte ferait perdre la sélection en cours.
     const text = visible(reply.text);
     if (card.answer.textContent !== text) card.answer.textContent = text;
@@ -746,7 +759,7 @@ function renderPanel() {
   if (detail) {
     // Cursor ne dit pas la taille du contexte : les compteurs restent, sans jauge à zéro.
     card.bar.hidden = !agent.contextSize;
-    card.context.heading.textContent = agent.contextSize ? `Contexte · ${tokens(agent.contextTokens)} / ${tokens(agent.contextSize)} · ${Math.round(agent.context * 100)} %` : 'Tokens';
+    card.context.heading.textContent = agent.contextSize ? `${t('card.context')} · ${tokens(agent.contextTokens)} / ${tokens(agent.contextSize)} · ${Math.round(agent.context * 100)} %` : 'Tokens';
     const filled = Math.ceil(agent.context * SEGMENTS);
     card.segments.forEach((segment, index) => segment.classList.toggle('full', index < filled));
     for (const [key, node] of Object.entries(card.counters)) node.textContent = tokens(detail[key]);
@@ -759,7 +772,7 @@ function renderPanel() {
   card.talk.classList.toggle('off', !listening);
   if (agent.status === 'ended') card.tell.hidden = true;
   card.input.disabled = card.submit.disabled = !listening;
-  card.input.placeholder = ours ? (listening ? 'Écris-lui à tout moment' : ours.ending ? 'Il termine…' : 'Agent terminé') : listening ? 'Dis-lui quoi faire ensuite' : `Au repos : écris-lui dans ${appOf(agent)}`;
+  card.input.placeholder = ours ? t(listening ? 'input.anytime' : ours.ending ? 'input.ending' : 'input.ended') : listening ? t('input.next') : t('input.idle', appOf(agent));
   // Il attend une réponse : le champ s'ouvre seul, une fois, sans voler le focus aux mises à jour suivantes.
   const held = agent.requests.find((request) => request.kind === 'reply');
   if (held && card.opened !== held.id) {
@@ -767,10 +780,10 @@ function renderPanel() {
     card.showField(true);
   }
   card.queued.hidden = !agent.queued;
-  card.queued.textContent = agent.queued ? `Partira à sa prochaine étape : « ${visible(agent.queued)} »` : '';
+  card.queued.textContent = agent.queued ? t('card.queued', visible(agent.queued)) : '';
   card.actions.hidden = agent.status === 'ended';
   card.stop.disabled = agent.status === 'stopping' || agent.status === 'idle';
-  card.stop.textContent = agent.status === 'stopping' ? 'Arrêt au prochain outil' : 'Arrêter';
+  card.stop.textContent = agent.status === 'stopping' ? t('card.stopping') : t('card.stop');
   card.force.hidden = ours ? !ours.running : !agent.pid;
   card.end.hidden = !ours?.running;
   card.end.disabled = Boolean(ours?.ending);
@@ -792,6 +805,8 @@ function renderPanel() {
 // Le panneau de réglage est construit à l'ouverture : les mises à jour du desk n'écrasent pas la saisie.
 const configBox = document.getElementById('config');
 let heroes = [];
+let configTab = null;
+let language = 'auto';
 const closeConfig = () => {
   newAgent.close();
   configBox.hidden = true;
@@ -802,8 +817,8 @@ const closeConfig = () => {
 // Onglet d'un outil : son barème et ses propres héros.
 function levelPane(tool, current, onInput) {
   const pane = el('div', null);
-  el('p', pane, `Les niveaux se calculent sur les tokens de chaque session ${LEVEL_TOOLS[tool]}.`, 'muted');
-  el('h3', pane, 'Tokens');
+  el('p', pane, t('levels.hint', LEVEL_TOOLS[tool]), 'muted');
+  el('h3', pane, t('levels.tokens'));
   const pair = el('div', pane, '', 'pair');
   const number = (parent, label, step) => {
     const wrap = el('label', parent, label);
@@ -811,16 +826,16 @@ function levelPane(tool, current, onInput) {
     Object.assign(input, { type: 'number', step, required: true });
     return input;
   };
-  const level2 = number(pair, 'Tokens pour le niveau 2', 'any');
-  const step = number(pair, 'Multiplicateur entre niveaux', 'any');
-  el('h3', pane, 'Grades et héros');
+  const level2 = number(pair, t('levels.level2'), 'any');
+  const step = number(pair, t('levels.step'), 'any');
+  el('h3', pane, t('levels.ranks'));
   const rows = STAGES.map((key, index) => {
     const row = el('div', pane, '', 'hero');
     const canvas = el('canvas', row);
     canvas.width = canvas.height = 256;
-    const name = el('input', el('label', row, 'Nom'));
+    const name = el('input', el('label', row, t('levels.name')));
     Object.assign(name, { type: 'text', maxLength: 24, required: true });
-    const level = number(row, 'Dès le niveau', 1);
+    const level = number(row, t('levels.from'), 1);
     level.disabled = index === 0;
     const cost = el('p', row, '', 'muted');
     heroes.push({ canvas, key, tool });
@@ -829,18 +844,18 @@ function levelPane(tool, current, onInput) {
   });
   const read = () => checkLevels({
     level2: Number(level2.value), step: Number(step.value),
-    stages: rows.map((row) => ({ level: Number(row.level.value), name: row.name.value })),
+    stages: rows.map((row, i) => ({ level: Number(row.level.value), name: storedStageName(row.name.value, STAGES[i]) })),
   });
   // Aperçu en direct du nombre de tokens nécessaire à chaque grade.
   const preview = () => {
     const next = read();
-    rows.forEach((row, i) => (row.cost.textContent = next ? `à partir de ${tokens(Math.ceil(threshold(next.stages[i].level, next)))} tokens` : ''));
+    rows.forEach((row, i) => (row.cost.textContent = next ? t('levels.startsAt', tokens(Math.ceil(threshold(next.stages[i].level, next)))) : ''));
   };
   const fill = (value) => {
     level2.value = value.level2;
     step.value = value.step;
     rows.forEach((row, i) => {
-      row.name.value = value.stages[i].name;
+      row.name.value = stageName(value.stages[i].name, STAGES[i]);
       row.level.value = value.stages[i].level;
     });
     preview();
@@ -853,26 +868,17 @@ function levelPane(tool, current, onInput) {
   return { pane, read, fill };
 }
 
-const HOOK_STATES = {
-  installed: '● installés', outdated: '◐ à mettre à jour', absent: '○ absents', unreadable: '! fichier illisible',
-};
-const HOOK_NOTES = {
-  claude: 'Ouvre de nouvelles sessions Claude pour en tenir compte.',
-  codex: 'Dans Codex, tape /hooks et approuve les nouveaux hooks.',
-  cursor: 'Cursor recharge ses hooks tout seul.',
-};
-
 // Onglet des hooks : état de chaque outil, et une confirmation avant toute écriture.
 function hooksPane() {
   const pane = el('div', null);
-  el('p', pane, 'Les hooks préviennent Agent Desk RPG de ce que fait chaque agent. Une installation vaut pour tous tes projets.', 'muted');
+  el('p', pane, t('hooks.intro'), 'muted');
   const list = el('div', pane);
   const message = el('p', pane, '', 'muted');
 
   async function send(body, done) {
     const result = await post('/api/hooks', body);
-    if (!result.hooks) return void (message.textContent = 'Desk injoignable.');
-    message.textContent = result.ok ? done : (result.error ?? 'Échec.');
+    if (!result.hooks) return void (message.textContent = t('common.unreachable'));
+    message.textContent = result.ok ? done : (result.error ?? t('common.failed'));
     list.replaceChildren(...result.hooks.map(row));
   }
 
@@ -880,33 +886,66 @@ function hooksPane() {
     const box = el('div', null, '', 'hook');
     const head = el('div', box, '', 'hook-head');
     el('strong', head, entry.label);
-    el('span', head, HOOK_STATES[entry.state], `hook-state ${entry.state}`);
+    el('span', head, t(`hooks.state.${entry.state}`), `hook-state ${entry.state}`);
     const confirm = el('div', box);
     confirm.hidden = true;
     const ask = (action, label) => {
       const node = button(head, label, '', () => {
         confirm.replaceChildren();
-        el('p', confirm, `${label} les hooks de ${entry.label} :`);
+        el('p', confirm, t('hooks.ask', label, entry.label));
         el('p', confirm, entry.path, 'muted');
-        el('p', confirm, `Événements : ${entry.events.join(', ')}`, 'muted');
-        el('p', confirm, 'Une sauvegarde du fichier est créée. Les autres réglages et hooks ne changent pas.', 'muted');
-        const yes = button(confirm, 'Confirmer', 'allow', () => {
+        el('p', confirm, t('hooks.events', entry.events.join(', ')), 'muted');
+        el('p', confirm, t('hooks.backup'), 'muted');
+        const yes = button(confirm, t('common.confirm'), 'allow', () => {
           yes.disabled = true;
-          send({ tool: entry.tool, action }, action === 'install' ? HOOK_NOTES[entry.tool] : 'Hooks retirés.');
+          send({ tool: entry.tool, action }, action === 'install' ? t(`hooks.note.${entry.tool}`) : t('hooks.removed'));
         });
         yes.type = 'button';
-        button(confirm, 'Annuler', '', () => (confirm.hidden = true)).type = 'button';
+        button(confirm, t('common.cancel'), '', () => (confirm.hidden = true)).type = 'button';
         confirm.hidden = false;
       });
       node.type = 'button';
     };
-    if (entry.state === 'absent') ask('install', 'Installer');
-    if (entry.state === 'outdated') ask('install', 'Mettre à jour');
-    if (entry.state === 'installed' || entry.state === 'outdated') ask('remove', 'Retirer');
+    if (entry.state === 'absent') ask('install', t('hooks.install'));
+    if (entry.state === 'outdated') ask('install', t('hooks.update'));
+    if (entry.state === 'installed' || entry.state === 'outdated') ask('remove', t('common.remove'));
     return box;
   }
 
   return { pane, load: () => send({}, '') };
+}
+
+function languagePane() {
+  const pane = el('div', null);
+  el('p', pane, t('language.hint'), 'muted');
+  const select = el('select', el('label', pane, t('config.language')));
+  for (const value of ['auto', 'fr', 'en']) el('option', select, t(`language.${value}`)).value = value;
+  const error = el('p', pane, '', 'error');
+  select.onchange = async () => {
+    const { ok } = await post('/api/settings', { language: select.value });
+    if (!ok) error.textContent = t('config.notSaved');
+  };
+  return { pane, load: () => (select.value = language) };
+}
+
+// La page ne se recharge pas : elle y perdrait son jeton. Tout ce qui est affiché est réécrit.
+function applyLanguage(next) {
+  if (!next || next === getLang()) return;
+  setLang(next);
+  document.documentElement.lang = next;
+  relabel();
+  requestNodes.clear();
+  tiles.clear();
+  card = null;
+  // Les écrans construits à l'ouverture ne se redessinent pas au fil des messages.
+  if (pantheon.opened) pantheon.open();
+  chronicle.redraw();
+  if (configBox.hidden) return;
+  // Une saisie non enregistrée dans les réglages est perdue : le formulaire est reconstruit.
+  const tab = configTab;
+  closeConfig();
+  configTab = tab;
+  openConfig();
 }
 
 function openConfig() {
@@ -918,7 +957,7 @@ function openConfig() {
   // Même construction que la fiche d'un agent : titre, sections, barre du bas toujours en vue.
   const form = el('form', null, '', 'card');
   const head = el('div', form, '', 'config-head');
-  el('h2', head, 'Réglages');
+  el('h2', head, t('header.configTitle'));
   const tabs = el('div', head, '', 'tabs');
   const body = el('div', form, '', 'body');
   const changed = new Set();
@@ -931,15 +970,15 @@ function openConfig() {
   const hooks = hooksPane();
   const phone = createPhonePane({ el, button, post });
   const audio = createSoundPane({ el, sound });
-  const views = { ...panes, hooks, phone, sound: audio };
+  const views = { ...panes, hooks, phone, sound: audio, language: languagePane() };
   const error = el('p', null, '', 'error');
   const actions = el('div', el('div', form, '', 'foot'), '', 'bar');
-  button(actions, '‹', 'back', closeConfig).setAttribute('aria-label', 'Retour à la grille');
-  const save = el('button', actions, 'Enregistrer', 'stop');
-  const reset = button(actions, 'Valeurs d’origine', '', async () => {
+  button(actions, '‹', 'back', closeConfig).setAttribute('aria-label', t('common.backToGrid'));
+  const save = el('button', actions, t('common.save'), 'stop');
+  const reset = button(actions, t('levels.reset'), '', async () => {
     const tool = current;
     const { ok } = await post('/api/levels', { tool, levels: null });
-    if (!ok) return void (error.textContent = 'Réglages non enregistrés.');
+    if (!ok) return void (error.textContent = t('config.notSaved'));
     panes[tool].fill(DEFAULT_LEVELS);
     changed.delete(tool);
     check();
@@ -949,17 +988,17 @@ function openConfig() {
   function check() {
     const wrong = [...changed].filter((tool) => !panes[tool].read());
     save.disabled = wrong.length > 0;
-    error.textContent = wrong.length ? `Vérifie les valeurs (${wrong.map((tool) => LEVEL_TOOLS[tool]).join(', ')}) : niveaux croissants, multiplicateur de 1,05 à 3, niveau 2 à partir de 1 000 tokens.` : '';
+    error.textContent = wrong.length ? t('levels.invalid', wrong.map((tool) => LEVEL_TOOLS[tool]).join(', ')) : '';
   }
 
   const show = (name) => {
-    current = name;
+    current = configTab = name;
     body.replaceChildren(views[name].pane, error);
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.name === name));
     save.hidden = reset.hidden = !panes[name];
     if (!panes[name]) views[name].load();
   };
-  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks'], ['phone', 'Téléphone'], ['sound', 'Son']]) {
+  for (const [name, label] of [...Object.entries(LEVEL_TOOLS), ['hooks', 'Hooks'], ['phone', t('config.phone')], ['sound', t('config.sound')], ...(remote ? [] : [['language', t('config.language')]])]) {
     const tab = button(tabs, label, '', () => show(name));
     tab.dataset.name = name;
     tab.type = 'button';
@@ -973,13 +1012,14 @@ function openConfig() {
       const next = panes[tool].read();
       if (!next) return;
       const { ok } = await post('/api/levels', { tool, levels: next });
-      if (!ok) return void (error.textContent = 'Réglages non enregistrés.');
+      if (!ok) return void (error.textContent = t('config.notSaved'));
     }
+    configTab = null;
     closeConfig();
   };
   configBox.replaceChildren(form);
   configBox.hidden = false;
-  show(names[0]);
+  show(configTab ?? names[0]);
 }
 document.getElementById('config-open').onclick = openConfig;
 
@@ -1044,7 +1084,7 @@ function render() {
     node.textContent = count;
     node.parentElement.classList.toggle('active', count > 0);
   }
-  viewButtons.need.textContent = waiting ? `Besoin de toi (${waiting})` : 'Besoin de toi';
+  viewButtons.need.textContent = waiting ? `${t('header.need')} (${waiting})` : t('header.need');
   for (const [name, node] of Object.entries(viewButtons)) node.setAttribute('aria-pressed', String(name === view));
   document.title = waiting ? `(${waiting}) Agent Desk RPG` : 'Agent Desk RPG';
   // Dans l'app Mac, le nombre s'affiche à côté de l'icône de la barre des menus.
@@ -1105,6 +1145,8 @@ function listen(url, { onOpen, onError } = {}) {
     owned = data.owned ?? [];
     cleared = data.cleared ?? [];
     sendWins();
+    language = data.language ?? 'auto';
+    applyLanguage(data.lang);
     holdSelect.value = String(data.holdSeconds);
     levels = data.levels;
     parties = watchLevels(agents);
@@ -1129,7 +1171,7 @@ async function connect() {
   if (!result.remote) return void (banner.hidden = false);
   remote = true;
   document.body.dataset.remote = '';
-  banner.textContent = 'Desk injoignable : vérifie que le Mac est allumé et Agent Desk RPG ouvert.';
+  bind(banner, () => t('banner.remote'));
   if (!result.paired) {
     const pairing = createPairing({ el, button, post, code: pair, done: () => location.replace(location.pathname) });
     return void document.getElementById('layout').replaceChildren(pairing);

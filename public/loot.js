@@ -1,14 +1,13 @@
 // Le butin : un objet par quête réussie, tiré de ce que le héros y a fait. Rien n'est gardé à part :
 // le journal des quêtes, déjà conservé, suffit à le retrouver.
 import { kindFor } from './boss.js';
+import { localized, t } from './i18n/index.js';
 
-export const ITEMS = {
-  scroll: { name: 'Parchemin', from: 'exploration' },
-  hammer: { name: 'Marteau', from: 'modifications' },
-  sword: { name: 'Épée', from: 'commandes' },
-  banner: { name: 'Étendard', from: 'sous-agents' },
-};
-export const RARITIES = { common: 'commun', rare: 'rare', legendary: 'légendaire' };
+export const ITEMS = Object.fromEntries(Object.entries({ scroll: 'exploration', hammer: 'modifications', sword: 'commandes', banner: 'sous-agents' })
+  .map(([kind, from]) => [kind, localized({ from }, { name: `item.${kind}` })]));
+export const RARITIES = localized({}, { common: 'rarity.common', rare: 'rarity.rare', legendary: 'rarity.legendary' });
+// L'accord et l'ordre des mots changent d'une langue à l'autre : chaque catalogue compose la sienne.
+export const lootLabel = (kind, rarity) => t('loot.label', kind, rarity, ITEMS[kind].name, RARITIES[rarity]);
 
 // loot.webp : cinq cases carrées. Le sac se pose près du héros, les autres sont les objets qu'il contient.
 const CELL = 160;

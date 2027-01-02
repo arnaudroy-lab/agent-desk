@@ -1,4 +1,5 @@
 // La taverne : un second point de vue sur les mêmes agents. La place de chacun dit ce qu'il fait.
+import { bind, t } from './i18n/index.js';
 import { drawSprite, STATUSES } from './sprite.js';
 import { visible } from './text.js';
 import { helperStage } from './levels.js';
@@ -25,14 +26,14 @@ export function bubbleFor(agent) {
   const request = agent.requests[0];
   if (request?.kind === 'permission') {
     const allow = fullyShown(request);
-    const what = allow ? `« ${request.toolInput.command} »` : request.toolName;
+    const what = allow ? t('quote', request.toolInput.command) : request.toolName;
     // La commande part à part : affichée telle quelle, espaces compris.
-    return { text: `Autoriser ${what} ?`, ...(allow && { command: request.toolInput.command }), allow, refuse: true, open: 'Voir' };
+    return { text: t('request.allowTool', what), ...(allow && { command: request.toolInput.command }), allow, refuse: true, open: t('common.view') };
   }
   const plain = (text, open) => ({ text, allow: false, refuse: false, open });
-  if (request?.kind === 'question') return plain(request.toolInput.questions[0]?.question ?? 'J’ai une question.', 'Répondre');
-  if (request) return plain('J’ai fini, à toi.', 'Répondre');
-  return agent.status === 'waiting' ? plain('Je t’attends.', 'Voir') : null;
+  if (request?.kind === 'question') return plain(request.toolInput.questions[0]?.question ?? t('bubble.question'), t('common.reply'));
+  if (request) return plain(t('bubble.yourTurn'), t('common.reply'));
+  return agent.status === 'waiting' ? plain(t('bubble.waiting'), t('common.view')) : null;
 }
 
 // Trois robots tiennent à côté du héros ; les autres sont comptés.
@@ -101,7 +102,7 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
   const trophies = ARENAS.map((arena, cell) => {
     const canvas = el('canvas', room, '', 'arena-trophy');
     canvas.width = canvas.height = 256;
-    canvas.title = `Trophée : ${arena.name}`;
+    bind(canvas, () => t('tavern.trophy', arena.name), 'title');
     canvas.style.left = `${29 + cell * 14}%`;
     canvas.hidden = true;
     return { id: arena.id, cell, canvas };
@@ -125,8 +126,8 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
     if (!asked?.request || Date.now() < armedAt) return;
     decide(asked.request, { type });
   };
-  const allow = button(actions, 'Autoriser', 'allow', choose('allow'));
-  const refuse = button(actions, 'Refuser', 'deny', choose('deny'));
+  const allow = bind(button(actions, '', 'allow', choose('allow')), () => t('request.allow'));
+  const refuse = bind(button(actions, '', 'deny', choose('deny')), () => t('request.deny'));
   const more = button(actions, '', '', () => asked && open(asked.agent));
 
   // Une seule bulle à la fois, pour la première demande : les autres héros gardent leur signe.
@@ -140,7 +141,7 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
     const request = agent.requests[0]?.id ?? null;
     if (asked?.agent !== agent.id || asked.request !== request) armedAt = Date.now() + ARM_MS;
     asked = { agent: agent.id, request };
-    words.textContent = `${visible(agent.name)} : ${content.command ? 'Autoriser ?' : visible(content.text)}`;
+    words.textContent = `${visible(agent.name)}${t('punct.colon')}${content.command ? t('bubble.allow') : visible(content.text)}`;
     command.hidden = !content.command;
     command.textContent = content.command ?? '';
     allow.hidden = !content.allow;
@@ -254,10 +255,10 @@ export function createTavern({ box, el, button, spriteOptions, open, decide }) {
         name.style.maxWidth = `calc(${(width / 16) * 100}% - 2px)`;
         node.dataset.status = agent.status;
         node.style.setProperty('--status', STATUSES[agent.status].color);
-        node.title = `${visible(agent.name)}${agent.title ? `, ${agent.title}` : ''} : ${STATUSES[agent.status].label}`;
+        node.title = `${visible(agent.name)}${agent.titleId ? `, ${t(`arena.${agent.titleId}.title`)}` : ''}${t('punct.colon')}${STATUSES[agent.status].label}`;
         name.textContent = visible(agent.name);
         // Sous le nom, et non en infobulle : un téléphone n'en a pas.
-        if (agent.title) el('small', name, agent.title, 'honor');
+        if (agent.titleId) el('small', name, t(`arena.${agent.titleId}.title`), 'honor');
       });
       showBubble(agents, spots);
       draw(frame);

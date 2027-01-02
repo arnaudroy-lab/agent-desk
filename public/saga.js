@@ -1,27 +1,26 @@
+import fr from './i18n/fr.js';
+import { localized, t } from './i18n/index.js';
+
 // La fiche de personnage : ce que le héros a vraiment fait, jamais ce qu'il a consommé.
 // Le poids évite qu'un Capitaine n'existe pas : on lance bien moins de sous-agents qu'on ne lit de fichiers.
-export const SKILLS = [
-  { key: 'explore', label: 'Exploration', className: 'Éclaireur', weight: 1 },
-  { key: 'forge', label: 'Forge', className: 'Forgeron', weight: 1 },
-  { key: 'combat', label: 'Combat', className: 'Guerrier', weight: 1 },
-  { key: 'command', label: 'Commandement', className: 'Capitaine', weight: 10 },
-];
+export const SKILLS = [['explore', 'scout', 1], ['forge', 'smith', 1], ['combat', 'warrior', 1], ['command', 'captain', 10]]
+  .map(([key, classId, weight]) => localized({ key, classId, weight }, { label: `skill.${key}`, className: `class.${classId}` }));
 
 export const skillScore = (saga, skill) => (saga?.[skill.key] ?? 0) * skill.weight;
 
-export function classOf(saga) {
+// L'identifiant sert aux règles du jeu, le libellé à l'écran : le second change avec la langue.
+export function classIdOf(saga) {
   const best = SKILLS.reduce((a, b) => (skillScore(saga, b) > skillScore(saga, a) ? b : a));
-  return skillScore(saga, best) ? best.className : 'Aspirant';
+  return skillScore(saga, best) ? best.classId : 'novice';
 }
+export const classOf = (saga) => t(`class.${classIdOf(saga)}`);
+
+// Le titre par défaut est écrit en français dans les journaux : lui seul se traduit à l'affichage.
+export const questTitle = (title) => (title === fr['quest.new'] ? t('quest.new') : title);
 
 export const TROPHIES = [
-  { id: 'first-quest', name: 'Première quête', hint: 'Une quête accomplie', key: 'quests', goal: 1 },
-  { id: 'adventurer', name: 'Aventurier', hint: '10 quêtes accomplies', key: 'quests', goal: 10 },
-  { id: 'forge', name: 'Maître forgeron', hint: '100 modifications', key: 'forge', goal: 100 },
-  { id: 'map', name: 'Cartographe', hint: '100 explorations', key: 'explore', goal: 100 },
-  { id: 'veteran', name: 'Vétéran', hint: '100 commandes', key: 'combat', goal: 100 },
-  { id: 'squad', name: 'Chef d’équipe', hint: '3 sous-agents en même temps', key: 'squad', goal: 3 },
-  { id: 'clean', name: 'Sans accroc', hint: '10 quêtes sans un échec d’outil', key: 'clean', goal: 10 },
-];
+  ['first-quest', 'quests', 1], ['adventurer', 'quests', 10], ['forge', 'forge', 100], ['map', 'explore', 100],
+  ['veteran', 'combat', 100], ['squad', 'squad', 3], ['clean', 'clean', 10],
+].map(([id, key, goal]) => localized({ id, key, goal }, { name: `trophy.${id}.name`, hint: `trophy.${id}.hint` }));
 
 export const trophiesFor = (saga) => TROPHIES.filter((t) => (saga?.[t.key] ?? 0) >= t.goal);

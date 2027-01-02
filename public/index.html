@@ -13,13 +13,13 @@
 <header>
   <h1>Agent <span>Desk RPG</span></h1>
   <nav>
-    <button id="view-all" aria-pressed="true">Tous</button>
-    <button id="view-need" aria-pressed="false">Besoin de toi</button>
+    <button id="view-all" aria-pressed="true" data-i18n="header.all">Tous</button>
+    <button id="view-need" aria-pressed="false" data-i18n="header.need">Besoin de toi</button>
   </nav>
-  <label class="hold" title="À la fin d’un tour, le desk retient l’agent pour que tu puisses lui répondre">
-    Attente
+  <label class="hold" title="À la fin d’un tour, le desk retient l’agent pour que tu puisses lui répondre" data-i18n-title="header.holdHint">
+    <span data-i18n="header.hold">Attente</span>
     <select id="hold">
-      <option value="0">non</option>
+      <option value="0" data-i18n="header.holdNone">non</option>
       <option value="30">30 s</option>
       <option value="60">1 min</option>
       <option value="120">2 min</option>
@@ -27,22 +27,22 @@
       <option value="540">9 min</option>
     </select>
   </label>
-  <button id="tavern-open" title="Taverne" aria-label="Basculer entre la grille et la taverne" aria-pressed="false">🍺</button>
-  <button id="chronicle-open" title="Chronique du jour" aria-label="Ouvrir la chronique du jour">📜</button>
-  <button id="config-open" title="Réglages" aria-label="Régler les niveaux et les hooks">⚙</button>
+  <button id="tavern-open" data-i18n-title="header.tavernTitle" data-i18n-aria-label="header.tavernLabel" title="Taverne" aria-label="Basculer entre la grille et la taverne" aria-pressed="false">🍺</button>
+  <button id="chronicle-open" data-i18n-title="header.chronicleTitle" data-i18n-aria-label="header.chronicleLabel" title="Chronique du jour" aria-label="Ouvrir la chronique du jour">📜</button>
+  <button id="config-open" data-i18n-title="header.configTitle" data-i18n-aria-label="header.configLabel" title="Réglages" aria-label="Régler les niveaux et les hooks">⚙</button>
 </header>
 <div id="stats">
-  <div data-kind="need"><strong id="count-need">0</strong><span>ont besoin<br>de toi</span></div>
-  <div data-kind="work"><strong id="count-work">0</strong><span>au<br>travail</span></div>
-  <div data-kind="done"><strong id="count-done">0</strong><span>finis, pas<br>regardés</span></div>
+  <div data-kind="need"><strong id="count-need">0</strong><span data-i18n="stats.need">ont besoin<br>de toi</span></div>
+  <div data-kind="work"><strong id="count-work">0</strong><span data-i18n="stats.work">au<br>travail</span></div>
+  <div data-kind="done"><strong id="count-done">0</strong><span data-i18n="stats.done">finis, pas<br>regardés</span></div>
 </div>
-<p id="banner" hidden>Lien périmé ou desk arrêté : dans le terminal du desk, appuie sur Entrée et ouvre le nouveau lien.</p>
+<p id="banner" data-i18n="banner.stale" hidden>Lien périmé ou desk arrêté : dans le terminal du desk, appuie sur Entrée et ouvre le nouveau lien.</p>
 <div id="layout">
   <main>
     <div id="grid">
-      <button id="page-prev" class="side" aria-label="Grille précédente" hidden>‹</button>
+      <button id="page-prev" class="side" aria-label="Grille précédente" data-i18n-aria-label="grid.previous" hidden>‹</button>
       <div id="tiles"></div>
-      <button id="page-next" class="side" aria-label="Grille suivante" hidden>›</button>
+      <button id="page-next" class="side" aria-label="Grille suivante" data-i18n-aria-label="grid.next" hidden>›</button>
     </div>
     <nav id="pages" hidden></nav>
     <p id="empty" hidden></p>

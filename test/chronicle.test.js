@@ -21,7 +21,7 @@ test('la chronique réunit les quêtes et les trophées depuis le début de la j
   assert.deepEqual(day.projects, [{ name: 'boutique', quests: 2 }]);
   assert.deepEqual(day.quests.map((q) => q.title), ['Factures', 'Panier']);
   // Seul le trophée gagné depuis le début de la journée compte.
-  assert.deepEqual(day.trophies, ['Première quête']);
+  assert.deepEqual(day.trophies, ['first-quest']);
 });
 
 test('une journée vide reste lisible', () => {

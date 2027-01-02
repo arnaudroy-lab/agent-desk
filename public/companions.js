@@ -1,5 +1,7 @@
 // Les compagnons posés sur le bureau. La même page sert à deux choses dans l'app Mac :
 // avec un code, une vue cachée suit le desk ; sans code, chaque fenêtre dessine un seul personnage.
+import { stageName } from './levels.js';
+import { setLang } from './i18n/index.js';
 import { drawSprite, STATUSES } from './sprite.js';
 import { companionCards } from './grid.js';
 import { createLevelWatch, partyStage } from './celebrate.js';
@@ -16,7 +18,10 @@ async function follow() {
   let levels = {};
   const watch = createLevelWatch();
   // Le nom du grade est celui réglé dans le desk.
-  const gradeName = (a) => levels[a.tool ?? 'claude']?.stages[STAGES.indexOf(a.pet?.stage)]?.name ?? STAGE_LABELS[a.pet?.stage] ?? '';
+  const gradeName = (a) => {
+    const name = levels[a.tool ?? 'claude']?.stages[STAGES.indexOf(a.pet?.stage)]?.name;
+    return name ? stageName(name, a.pet.stage) : STAGE_LABELS[a.pet?.stage] ?? '';
+  };
   let expiry = 0;
   const report = () => {
     clearTimeout(expiry);
@@ -37,7 +42,9 @@ async function follow() {
   const { token } = await res.json();
   const events = new EventSource(`/events?token=${encodeURIComponent(token)}`);
   events.onmessage = (event) => {
-    ({ agents, levels } = JSON.parse(event.data));
+    const data = JSON.parse(event.data);
+    ({ agents, levels } = data);
+    setLang(data.lang);
     report();
   };
 }

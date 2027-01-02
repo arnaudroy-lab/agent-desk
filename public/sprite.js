@@ -1,26 +1,16 @@
+import { localized } from './i18n/index.js';
 // Le personnage de l'utilisateur, un dessin par grade (dans heroes/).
 // Au travail, quatre poses se succèdent : le personnage tape au clavier.
-export const STATUSES = {
-  working: { label: 'Travaille', color: '#3fbf6f' },
-  permission: { label: 'Demande une autorisation', color: '#f2912b' },
-  question: { label: 'Pose une question', color: '#4c8dff' },
-  waiting: { label: 'Attend dans Claude', color: '#e5c32c' },
-  reply: { label: 'Attend ta réponse', color: '#e5c32c' },
-  idle: { label: 'Au repos', color: '#8b93a1' },
-  stopping: { label: 'Arrêt demandé', color: '#e5484d' },
-  ended: { label: 'Terminé', color: '#555b66' },
-};
+export const STATUSES = Object.fromEntries(Object.entries({
+  working: '#3fbf6f', permission: '#f2912b', question: '#4c8dff', waiting: '#e5c32c',
+  reply: '#e5c32c', idle: '#8b93a1', stopping: '#e5484d', ended: '#555b66',
+}).map(([id, color]) => [id, localized({ color }, { label: `status.${id}` })]));
 
-export const MOODS = {
-  think: 'Réfléchit', read: 'Lit', edit: 'Modifie', run: 'Lance une commande',
-  web: 'Cherche sur le web', delegate: 'Délègue', compact: 'Compacte', done: 'A terminé',
-};
+export const MOODS = localized({}, Object.fromEntries(['think', 'read', 'edit', 'run', 'web', 'delegate', 'compact', 'done']
+  .map((id) => [id, `mood.${id}`])));
 
 export const STAGES = ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master'];
-export const STAGE_LABELS = {
-  curious: 'Curieux', apprentice: 'Apprenti', developer: 'Développeur', admin: 'Administrateur',
-  devops: 'DevOps', architect: 'Architecte IT', security: 'Expert Sécurité', master: 'Maître Tech',
-};
+export const STAGE_LABELS = localized({}, Object.fromEntries(STAGES.map((id) => [id, `stage.${id}`])));
 export const STARS = { curious: 1, apprentice: 2, developer: 3, admin: 4, devops: 5, architect: 5, security: 5, master: 5 };
 
 export const imagePath = (stage) => `/heroes/${stage}.png`;

@@ -1,4 +1,5 @@
 // Le panthéon : les héros, leur niveau, leur titre et les lieux conquis.
+import { bind, t } from './i18n/index.js';
 import { drawSprite } from './sprite.js';
 import { visible } from './text.js';
 import { ARENAS, stars, TRAITS } from './arenas.js';
@@ -13,7 +14,7 @@ export function heroesOf(agents) {
     const name = projectOf(agent);
     if (!best.has(name) || (agent.pet?.level ?? 1) > (best.get(name).pet?.level ?? 1)) best.set(name, agent);
   }
-  return [...best].map(([project, agent]) => ({ project, agent, level: agent.pet?.level ?? 1, title: agent.title ?? null }))
+  return [...best].map(([project, agent]) => ({ project, agent, level: agent.pet?.level ?? 1, title: agent.titleId ? t(`arena.${agent.titleId}.title`) : agent.title ?? null }))
     .sort((a, b) => b.level - a.level);
 }
 
@@ -30,9 +31,9 @@ function portrait(canvas, file, cell) {
 
 // Les quinze monstres : les trois des projets, puis ceux de chaque arène.
 export function bestiary({ slain = {}, arenas = {} } = {}) {
-  const projects = Object.entries(BOSSES).map(([kind, boss]) => ({ name: boss.name, file: 'monsters.webp', cell: boss.cell, count: slain[kind] ?? 0, note: 'Rôde quand une quête résiste' }));
+  const projects = Object.entries(BOSSES).map(([kind, boss]) => ({ name: boss.name, file: 'monsters.webp', cell: boss.cell, count: slain[kind] ?? 0, note: t('beast.prowls') }));
   const duels = ARENAS.flatMap((arena) => arena.foes.map((foe) => ({ name: foe.name, file: arena.sheet, cell: foe.cell, count: arenas[arena.id] ?? 0,
-    note: foe.trait ? `${TRAITS[foe.trait].name} : ${TRAITS[foe.trait].hint}` : arena.name })));
+    note: foe.trait ? `${TRAITS[foe.trait].name}${t('punct.colon')}${TRAITS[foe.trait].hint}` : arena.name })));
   return [...projects, ...duels];
 }
 
@@ -41,7 +42,7 @@ export function createPantheon({ box, el, button, post, spriteOptions, agents, c
   const panel = el('div', box, '', 'pantheon');
   panel.hidden = true;
   const head = el('div', panel, '', 'duel-head');
-  el('h2', head, 'Panthéon');
+  bind(el('h2', head), () => t('site.hall'));
   const body = el('div', panel, '', 'hall');
   // Sous le panneau, comme chez le marchand.
   const foot = el('div', box, '', 'site-foot');
@@ -50,33 +51,33 @@ export function createPantheon({ box, el, button, post, spriteOptions, agents, c
     panel.hidden = foot.hidden = !on;
     box.classList.toggle('honoring', on);
   };
-  button(foot, '✕', 'site-close', () => show(false)).setAttribute('aria-label', 'Revenir à la carte');
+  bind(button(foot, '✕', 'site-close', () => show(false)), () => t('common.backToMap'), 'aria-label');
 
   // Ce que le desk compte : le titan, les hauts faits et le bestiaire.
   async function chronicle(spot) {
     const answer = await post('/api/feats', {});
     if (!spot.isConnected) return;
-    if (!answer.ok) return void el('p', spot, 'Hauts faits indisponibles.', 'muted');
+    if (!answer.ok) return void el('p', spot, t('feats.unavailable'), 'muted');
     const { raid, list, beasts } = answer;
-    el('h3', spot, 'Titan de la semaine');
+    el('h3', spot, t('titan.title'));
     const titan = el('div', spot, '', 'titan');
     drawReward(el('canvas', titan), 0);
     const words = el('span', titan);
-    el('strong', words, raid.slain ? 'Abattu ! Un autre viendra lundi.' : `Vie : ${raid.hp - raid.dealt} / ${raid.hp}`);
+    el('strong', words, raid.slain ? t('titan.down') : t('titan.life', raid.hp - raid.dealt, raid.hp));
     const gauge = el('progress', words);
     gauge.max = raid.hp;
     gauge.value = raid.hp - raid.dealt;
-    el('small', words, 'Quête réussie : −1, rare : −3, dragon : −10.');
-    el('h3', spot, 'Hauts faits');
+    el('small', words, t('titan.rules'));
+    el('h3', spot, t('feats.title'));
     const feats = el('ul', spot);
     for (const feat of list) {
       const row = el('li', feats, '', feat.done ? '' : 'muted');
       const words2 = el('span', row);
-      el('strong', words2, `${feat.done ? '★' : '☆'} ${feat.name}`);
-      el('small', words2, `${feat.hint} · ${feat.progress}/${feat.goal} · ${feat.reward ? `${feat.reward} pièces` : 'décoration'}`);
+      el('strong', words2, `${feat.done ? '★' : '☆'} ${t(`feat.${feat.id}.name`)}`);
+      el('small', words2, `${t(`feat.${feat.id}.hint`)} · ${feat.progress}/${feat.goal} · ${feat.reward ? t('count.coins', feat.reward) : t('feats.decoration')}`);
     }
     const all = bestiary(beasts);
-    el('h3', spot, `Bestiaire · ${all.filter((beast) => beast.count).length}/${all.length}`);
+    el('h3', spot, `${t('beast.title')} · ${all.filter((beast) => beast.count).length}/${all.length}`);
     const book = el('ul', spot, '', 'bestiary');
     for (const beast of all) {
       const row = el('li', book, '', beast.count ? '' : 'muted');
@@ -94,9 +95,9 @@ export function createPantheon({ box, el, button, post, spriteOptions, agents, c
     },
     open() {
       body.replaceChildren();
-      el('h3', body, 'Héros');
+      el('h3', body, t('hall.heroes'));
       const heroes = heroesOf(agents());
-      if (!heroes.length) el('p', body, 'Aucune session en cours.', 'muted');
+      if (!heroes.length) el('p', body, t('common.noSession'), 'muted');
       const roster = el('ul', body);
       for (const { project, agent, level, title } of heroes) {
         const row = el('li', roster);
@@ -105,9 +106,9 @@ export function createPantheon({ box, el, button, post, spriteOptions, agents, c
         drawSprite(canvas, 'idle', 0, { ...spriteOptions(agent), mood: null });
         const words = el('span', row);
         el('strong', words, visible(project));
-        el('small', words, title ? `Niv. ${level} · ${title}` : `Niv. ${level}`);
+        el('small', words, title ? `${t('level.short', level)} · ${title}` : t('level.short', level));
       }
-      el('h3', body, 'Lieux conquis');
+      el('h3', body, t('hall.places'));
       const places = el('ul', body);
       for (const [cell, arena] of ARENAS.entries()) {
         const won = cleared().includes(arena.id);

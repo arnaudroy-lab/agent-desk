@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 // L'onglet « Son » des réglages : chaque choix s'applique aussitôt et reste sur cet appareil.
 export function createSoundPane({ el, sound }) {
   const pane = el('div', null, '', 'sound-pane');
@@ -8,11 +9,11 @@ export function createSoundPane({ el, sound }) {
     el('span', row, label);
     return input;
   };
-  const sfx = field('Effets sonores', 'checkbox');
-  const music = field('Musique', 'checkbox');
-  const volume = field('Volume', 'range');
+  const sfx = field(t('sound.sfx'), 'checkbox');
+  const music = field(t('sound.music'), 'checkbox');
+  const volume = field(t('sound.volume'), 'range');
   Object.assign(volume, { min: '0', max: '100', step: '5' });
-  el('p', pane, 'La musique suit la taverne, la carte et le duel. Réglages propres à cet appareil.', 'muted');
+  el('p', pane, t('sound.hint'), 'muted');
 
   sfx.onchange = () => {
     sound.set({ sfx: sfx.checked });

@@ -1,6 +1,7 @@
 // La carte du monde : chaque projet est une terre, qui grandit avec les quêtes qu'on y réussit.
 import { drawSprite } from './sprite.js';
 import { landBoss, drawBoss } from './boss.js';
+import { bind, getLang, t } from './i18n/index.js';
 import { visible } from './text.js';
 import { ARENAS, isOpen, stars } from './arenas.js';
 import { REGIONS, LAND_REGIONS, SITES, regionById, neighbor } from './regions.js';
@@ -12,7 +13,6 @@ import { drawReward } from './feats.js';
 export const SPOTS = [[23, 23], [64, 19], [43, 43], [79, 48], [20, 56], [56, 66], [81, 76], [30, 79]].map(([x, y]) => ({ x, y }));
 // Les places de chaque région libre : là où un lieu tient le milieu, une terre de moins.
 const SLOTS = LAND_REGIONS.flatMap((region) => SPOTS.filter((spot) => !(regionById(region).site && spot === SPOTS[2])).map((spot) => ({ region, spot })));
-const TIERS = { camp: 'campement', village: 'village', castle: 'château' };
 export const tierOf = (quests) => (quests >= 25 ? 'castle' : quests >= 5 ? 'village' : 'camp');
 
 const projectOf = (agent) => agent.cwd.split('/').filter(Boolean).pop() ?? agent.name;
@@ -58,7 +58,8 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   let signature = '';
   let ticks = 0;
 
-  const launch = button(box, '🗺 Carte', 'map-open', () => show(true));
+  const launch = button(box, '', 'map-open', () => show(true));
+  bind(launch, () => `🗺 ${t('world.map')}`);
   const map = el('div', box, '', 'world');
   map.hidden = true;
   let here = 'village'; // la dernière région vue, tant que la page reste ouverte
@@ -73,7 +74,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     const canvas = el('canvas', node);
     canvas.width = canvas.height = LAND_CELL;
     paint(canvas, 'places.webp', cell);
-    el('strong', node, arena.name);
+    bind(el('strong', node), () => arena.name);
     const info = el('span', node);
     return { arena, node, info };
   });
@@ -90,7 +91,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     const canvas = el('canvas', node);
     canvas.width = canvas.height = LAND_CELL;
     paint(canvas, 'sites.webp', cell);
-    el('strong', node, site.name);
+    bind(el('strong', node), () => site.name);
     return { site, node };
   });
   const places = el('div', map);
@@ -106,10 +107,10 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   function raid({ hp, dealt, slain }) {
     titan.hidden = false;
     titan.classList.toggle('slain', slain);
-    titanText.textContent = slain ? 'Titan abattu' : `Titan ${hp - dealt}/${hp}`;
+    bind(titanText, () => (slain ? t('titan.slain') : `Titan ${hp - dealt}/${hp}`));
     titanGauge.max = hp;
     titanGauge.value = hp - dealt;
-    titan.setAttribute('aria-label', slain ? 'Le titan de la semaine est abattu' : `Titan de la semaine : ${hp - dealt} points de vie sur ${hp}`);
+    bind(titan, () => (slain ? t('titan.slainLabel') : t('titan.healthLabel', hp - dealt, hp)), 'aria-label');
   }
   // Ce qui change au fil des victoires : le dessin, lui, reste.
   function signs() {
@@ -117,7 +118,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       const unlocked = opened(arena);
       node.classList.toggle('locked', !unlocked);
       node.disabled = !playable(arena);
-      const text = unlocked ? `${stars(arena)} ${cleared().includes(arena.id) ? '✓' : '⚔'}` : `🔒 héros niv. ${arena.unlock}`;
+      const text = unlocked ? `${stars(arena)} ${cleared().includes(arena.id) ? '✓' : '⚔'}` : t('world.locked', arena.unlock);
       info.textContent = text;
       node.setAttribute('aria-label', `${arena.name}, ${text}`);
     }
@@ -130,11 +131,11 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
   const dots = el('div', foot, '', 'minimap');
   const points = REGIONS.map((region) => {
     const node = button(dots, region.arena ? '⚔' : '', '', () => go(region.id));
-    node.title = region.name;
+    bind(node, () => region.name, 'title');
     return { region, node };
   });
   const title = el('strong', foot);
-  button(foot, '✕', 'map-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
+  bind(button(foot, '✕', 'map-close', () => show(false)), () => t('common.backToTavern'), 'aria-label');
 
   function go(id) {
     if (id === here) return;
@@ -211,7 +212,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
     const region = regionById(here);
     map.style.backgroundImage = `url(${region.background})`;
     // Dit sous la carte : posé dessus, le compte recouvrait une terre.
-    title.textContent = hidden ? `${region.name} · +${hidden} terre${hidden > 1 ? 's' : ''} hors de la carte` : region.name;
+    title.textContent = hidden ? `${region.name} · ${t('world.hidden', hidden)}` : region.name;
     for (const { arena, node } of duels) node.hidden = arena.id !== region.arena;
     for (const { site, node } of sites) node.hidden = site.id !== region.site;
     const focused = arrows.find(({ node }) => node === document.activeElement);
@@ -219,7 +220,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       const next = neighbor(here, dx, dy);
       node.hidden = next === here;
       node.title = regionById(next).name;
-      node.setAttribute('aria-label', `Aller : ${node.title}`);
+      node.setAttribute('aria-label', t('world.goTo', node.title));
     }
     // Au bord du monde la flèche s'efface : le clavier passe à la croix plutôt que de se perdre.
     if (focused?.node.hidden) foot.querySelector('.map-close').focus();
@@ -227,12 +228,13 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       const inhabited = shown.some((land) => land.region === point.region.id && land.heroes.some((hero) => ['working', 'waiting', 'stopping'].includes(hero.status)));
       point.node.classList.toggle('busy', inhabited);
       point.node.setAttribute('aria-current', String(point.region.id === here));
-      point.node.setAttribute('aria-label', `${point.region.name}${inhabited ? ', des héros y travaillent' : ''}`);
+      point.label = `${point.region.name}${inhabited ? `, ${t('world.inhabited')}` : ''}`;
+      point.node.setAttribute('aria-label', point.label);
     }
     shownLands = shown;
     const lying = shown.filter((land) => land.region === here);
     // Reconstruit seulement quand la carte change : un clic en cours n'est pas perdu.
-    const next = here + JSON.stringify(lying.map((land) => [land.name, land.quests, land.heroes.map((hero) => [hero.id, hero.status, hero.pet?.stage])]));
+    const next = getLang() + here + JSON.stringify(lying.map((land) => [land.name, land.quests, land.heroes.map((hero) => [hero.id, hero.status, hero.pet?.stage])]));
     if (next === signature) return hunt();
     signature = next;
     heroes = [];
@@ -246,7 +248,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       icon.width = icon.height = LAND_CELL;
       paint(icon, 'lands.webp', PICTURES[tier]);
       el('strong', node, visible(land.name));
-      el('span', node, `${TIERS[tier]} · ${land.quests}`);
+      el('span', node, `${t(`tier.${tier}`)} · ${land.quests}`);
       const party = el('div', node, '', 'party');
       for (const agent of land.heroes.slice(0, 3)) {
         const hero = button(party, '', '', () => open(agent.id));
@@ -281,7 +283,7 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       lair.node.dataset.agent = boss.agentId;
       lair.life.value = boss.hp;
       lair.alarm.hidden = !boss.stuck;
-      lair.node.title = `${boss.name}${boss.stuck ? ' · agent bloqué' : ''}`;
+      lair.node.title = `${boss.name}${boss.stuck ? ` · ${t('world.stuck')}` : ''}`;
       lair.node.setAttribute('aria-label', `${lair.node.title}, ${visible(lair.name)}`);
       drawBoss(lair.canvas, boss.kind, 0);
     }
@@ -289,8 +291,9 @@ export function createWorld({ box, el, button, post, spriteOptions, open, cleare
       const haunted = shownLands.some((land) => land.region === point.region.id && landBoss(land.heroes, now));
       point.node.classList.toggle('haunted', haunted);
       // Dit aussi aux lecteurs d'écran : la couleur seule ne suffit pas.
-      const label = point.node.getAttribute('aria-label').replace(', un monstre y rôde', '');
-      point.node.setAttribute('aria-label', haunted ? `${label}, un monstre y rôde` : label);
+      // Le libellé de base est gardé à part : le retrouver dans le texte affiché dépendrait de la langue.
+      const label = point.label;
+      point.node.setAttribute('aria-label', haunted ? `${label}, ${t('world.haunted')}` : label);
     }
   }
 

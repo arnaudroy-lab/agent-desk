@@ -1,4 +1,5 @@
 // Ce qui mérite de déranger : une demande à laquelle toi seul peux répondre, ou un agent devenu muet.
+import { t } from './i18n/index.js';
 import { bubbleText } from './grid.js';
 import { visible } from './text.js';
 
@@ -20,8 +21,8 @@ export function createAlertWatch() {
       const silent = String(key).endsWith(':stuck');
       return {
         id: agent.id,
-        title: visible(silent ? `${agent.name} ne donne plus de nouvelles` : `${agent.name} a besoin de toi`),
-        text: visible(silent ? `Rien depuis 10 minutes : ${agent.activity}` : bubbleText(agent)).slice(0, 160),
+        title: visible(silent ? t('alert.silent', agent.name) : t('alert.need', agent.name)),
+        text: visible(silent ? t('alert.nothing', agent.activity) : bubbleText(agent)).slice(0, 160),
       };
     });
   };

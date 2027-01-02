@@ -5,6 +5,8 @@ import { DEFAULT_LEVELS, LEVEL_TOOLS, checkLevels } from '../public/levels.js';
 
 // Au plus 9 minutes : Claude abandonne un hook au bout d'une dizaine.
 export const HOLD_CHOICES = [0, 30, 60, 120, 300, 540];
+const LANGUAGE_CHOICES = ['auto', 'fr', 'en'];
+export const resolveLanguage = (choice, system) => (choice === 'auto' ? system : choice);
 
 // Accès téléphone : tout ou rien, un réglage incomplet ou douteux est refusé en bloc.
 // « local » n'a rien à saisir ; il garde les champs Cloudflare valides pour un retour en arrière.
@@ -26,10 +28,12 @@ export function createSettings({ path } = {}) {
   let board; // port de la carte, renseigné à la main : absent, rien n'est envoyé
   let panel; // idem pour l'écran 4 pouces
   let phone = null;
+  let language = 'auto';
   const levels = {}; // par outil ; absent : barème d'origine
   try {
     const saved = JSON.parse(readFileSync(path, 'utf8'));
     if (HOLD_CHOICES.includes(saved.holdSeconds)) holdSeconds = saved.holdSeconds;
+    if (LANGUAGE_CHOICES.includes(saved.language)) language = saved.language;
     board = saved.board;
     panel = saved.panel;
     phone = checkPhone(saved.phone);
@@ -46,7 +50,7 @@ export function createSettings({ path } = {}) {
   async function save() {
     if (!path) return;
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    await writeFile(`${path}.tmp`, JSON.stringify({ holdSeconds, board, panel, phone: phone ?? undefined, levels: Object.keys(levels).length ? levels : undefined }), { mode: 0o600 });
+    await writeFile(`${path}.tmp`, JSON.stringify({ holdSeconds, language: language === 'auto' ? undefined : language, board, panel, phone: phone ?? undefined, levels: Object.keys(levels).length ? levels : undefined }), { mode: 0o600 });
     await rename(`${path}.tmp`, path);
   }
 
@@ -79,6 +83,15 @@ export function createSettings({ path } = {}) {
     },
     get panel() {
       return panel;
+    },
+    get language() {
+      return language;
+    },
+    async setLanguage(value) {
+      if (!LANGUAGE_CHOICES.includes(value)) return false;
+      language = value;
+      await save();
+      return true;
     },
     get holdSeconds() {
       return holdSeconds;

@@ -1,9 +1,12 @@
+import fr from './i18n/fr.js';
+import { t } from './i18n/index.js';
 // Règle des niveaux, partagée par le desk (calcul) et la page (aperçu en direct).
 export const DEFAULT_LEVELS = {
   level2: 62500,
   step: 1.25,
-  stages: [[1, 'Curieux'], [5, 'Apprenti'], [10, 'Développeur'], [15, 'Administrateur'], [20, 'DevOps'], [25, 'Architecte IT'], [30, 'Expert Sécurité'], [40, 'Maître Tech']]
-    .map(([level, name]) => ({ level, name })),
+  stages: ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master']
+    // Les noms enregistrés restent français quelle que soit la langue : l'affichage les traduit.
+    .map((key, index) => ({ level: [1, 5, 10, 15, 20, 25, 30, 40][index], name: fr[`stage.${key}`] })),
 };
 // Chaque outil suivi a son propre barème.
 export const LEVEL_TOOLS = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' };
@@ -11,6 +14,10 @@ export const LEVEL_TOOLS = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor' 
 export const STAGE_KEYS = ['curious', 'apprentice', 'developer', 'admin', 'devops', 'architect', 'security', 'master'];
 
 // Un sous-agent n'a pas de tokens à lui : son robot grandit avec ses actions, de l'œuf au dernier grade.
+// Seul un nom resté par défaut suit la langue ; un nom choisi appartient à l'utilisateur.
+export const stageName = (name, key) => (name === fr[`stage.${key}`] ? t(`stage.${key}`) : name);
+export const storedStageName = (shown, key) => (shown.trim() === t(`stage.${key}`) ? fr[`stage.${key}`] : shown);
+
 export const helperStage = (actions) => STAGE_KEYS[Math.min(STAGE_KEYS.length - 1, Math.ceil(actions / 7))];
 
 const between = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;

@@ -1,14 +1,12 @@
+import { localized } from './i18n/index.js';
 // Les boss : le visage d'une quête qui résiste. Leur vie est un jeu, personne ne sait quand un tour finira.
 const LONG_MS = 3 * 60000;
 const ENDLESS_MS = 15 * 60000;
 
 // Les monstres sont des images : une planche de trois cases carrées, dans cet ordre.
 export const BOSS_CELL = 320;
-export const BOSSES = {
-  golem: { name: 'Golem du long travail', cell: 0 },
-  goblin: { name: 'Gobelin des bugs', cell: 1 },
-  dragon: { name: 'Dragon de la quête sans fin', cell: 2 },
-};
+export const BOSSES = Object.fromEntries(['golem', 'goblin', 'dragon']
+  .map((kind, cell) => [kind, localized({ cell }, { name: `boss.${kind}` })]));
 // Les planches sont chargées au premier dessin seulement : ce module sert aussi au desk, qui n'affiche rien.
 
 // Le monstre que vaut une quête à un instant donné, ou rien si elle n'a pas résisté.

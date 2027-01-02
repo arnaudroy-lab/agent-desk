@@ -1,11 +1,11 @@
 import http from 'node:http';
-import { titleOf } from '../public/arenas.js';
+import { titleIdOf, titleOf } from '../public/arenas.js';
 import { basename } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createHookHandler, buildSnapshot } from './hooks.js';
 import { createAdapters } from './adapters.js';
-import { createSettings } from './settings.js';
+import { createSettings, resolveLanguage } from './settings.js';
 import { createRemote, REMOTE_ACTIONS, COOKIE } from './remote.js';
 import { STAGES, imagePath, framePaths, toolPaths } from '../public/sprite.js';
 
@@ -20,6 +20,7 @@ const FILES = {
   '/levels.js': ['levels.js', 'text/javascript'],
   '/team.js': ['team.js', 'text/javascript'],
   '/text.js': ['text.js', 'text/javascript'],
+  ...Object.fromEntries(['index', 'fr', 'en'].map((name) => [`/i18n/${name}.js`, [`i18n/${name}.js`, 'text/javascript']])),
   '/grid.js': ['grid.js', 'text/javascript'],
   '/swipe.js': ['swipe.js', 'text/javascript'],
   '/new-agent.js': ['new-agent.js', 'text/javascript'],
@@ -119,7 +120,7 @@ async function readBody(req, limit = BODY_LIMIT, cut = false) {
 
 const CODE_TTL_MS = 10 * 60000;
 
-export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, sell, sellCommons, lootOf, forge, feats, equip, gearOf, ownedGear, victory, cleared, titlesOf, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now }) {
+export function startServer({ port = 4517, token, registry, pending, forceStop, settings = createSettings(), hooks, chronicle, world, usage, week, tavern, buy, sell, sellCommons, lootOf, forge, feats, equip, gearOf, ownedGear, victory, cleared, titlesOf, openFolder, launcher, folders, canLaunch = async () => false, phones, verifier, lan, heartbeatMs = 15000, now = Date.now, systemLang = 'fr' }) {
   const viewers = new Set();
   const distant = new Map(); // flux d'un téléphone → son identifiant
   const cut = (match) => {
@@ -149,13 +150,17 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
     if (gearOf) view.agents = view.agents.map((agent) => ({ ...agent, gear: gearOf(basename(agent.cwd ?? '') || agent.name) }));
     // L'identifiant de session : le butin vit dans le journal de la session, pas dans celui du projet.
     if (lootOf) view.agents = view.agents.map((agent) => ({ ...agent, loot: lootOf(agent.id) }));
-    if (titlesOf) view.agents = view.agents.map((agent) => ({ ...agent, title: titleOf(titlesOf(basename(agent.cwd ?? '') || agent.name)) }));
+    if (titlesOf) view.agents = view.agents.map((agent) => {
+      const won = titlesOf(basename(agent.cwd ?? '') || agent.name);
+      // L'identifiant laisse la page nommer le titre ; le texte sert à ce qui ne traduit pas encore.
+      return { ...agent, title: titleOf(won), titleId: titleIdOf(won) };
+    });
     // Avec le flux : un achat fait ailleurs paraît dans une fiche déjà ouverte.
     if (ownedGear) view.owned = ownedGear();
     if (cleared) view.cleared = cleared();
     return view;
   };
-  const frame = () => `data: ${JSON.stringify({ ...snapshot(), holdSeconds: settings.holdSeconds, levels: settings.levels })}\n\n`;
+  const frame = () => `data: ${JSON.stringify({ ...snapshot(), holdSeconds: settings.holdSeconds, levels: settings.levels, language: settings.language, lang: resolveLanguage(settings.language, systemLang) })}\n\n`;
   let scheduled = false;
   // Regroupe les changements d'un même tour en un seul envoi.
   const broadcast = () => {
@@ -225,7 +230,12 @@ export function startServer({ port = 4517, token, registry, pending, forceStop, 
       return launcher.launch(folder.path, body.prompt);
     },
     '/api/end': (body) => ({ ok: Boolean(launcher?.end(body.sessionId)) }),
-    '/api/settings': async (body) => ({ ok: await setHold(body.holdSeconds) }),
+    '/api/settings': async (body) => {
+      if (body.language === undefined) return { ok: await setHold(body.holdSeconds) };
+      const ok = await settings.setLanguage(body.language);
+      if (ok) broadcast();
+      return { ok };
+    },
     '/api/levels': async (body) => {
       const ok = await settings.setLevels(body.tool, body.levels);
       if (ok) broadcast();

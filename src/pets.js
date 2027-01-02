@@ -308,7 +308,8 @@ export function createPetStore({ path, levels = () => undefined, now = Date.now 
         team: quests.reduce((sum, quest) => sum + (quest.team ?? 0), 0),
         projects: [...projects].map(([name, count]) => ({ name, quests: count })).sort((a, b) => b.quests - a.quests),
         quests: quests.slice(0, 30),
-        trophies: TROPHIES.filter((trophy) => won.has(trophy.id)).map((trophy) => trophy.name),
+        // Des identifiants : c'est la page qui les nomme, dans sa langue.
+        trophies: TROPHIES.filter((trophy) => won.has(trophy.id)).map((trophy) => trophy.id),
       };
     },
 
