@@ -5,6 +5,7 @@ import { dailyText } from './shop-view.js';
 const TABS = { day: 'Chronique du jour', week: 'Bilan de la semaine', usage: 'Consommation' };
 export function createChronicle({ box, el, button, post, before }) {
   let tab = 'day';
+  let fromMap = false; // ouverte par un bâtiment : elle se ferme comme eux
   const close = () => {
     box.hidden = true;
     box.replaceChildren();
@@ -26,7 +27,9 @@ export function createChronicle({ box, el, button, post, before }) {
     }
     const body = el('div', card, '', 'body');
     const foot = el('div', el('div', card, '', 'foot'), '', 'bar');
-    button(foot, '‹', 'back', close).setAttribute('aria-label', 'Retour à la grille');
+    foot.classList.toggle('from-map', fromMap);
+    if (fromMap) button(foot, '✕', 'site-close', close).setAttribute('aria-label', 'Revenir à la carte');
+    else button(foot, '‹', 'back', close).setAttribute('aria-label', 'Retour à la grille');
     box.replaceChildren(card);
     box.hidden = false;
     if (tab === 'week') {
@@ -71,10 +74,15 @@ export function createChronicle({ box, el, button, post, before }) {
     close,
     // Pour les lieux de la carte, qui ouvrent directement un onglet.
     show(wanted) {
+      fromMap = true;
       tab = wanted;
       open();
     },
-    toggle: () => (box.hidden ? open() : close()),
+    toggle() {
+      if (!box.hidden) return close();
+      fromMap = false;
+      open();
+    },
     get opened() {
       return !box.hidden;
     },

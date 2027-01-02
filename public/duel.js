@@ -167,7 +167,10 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
   arena.hidden = true;
   const head = el('div', arena, '', 'duel-head');
   const title = el('h2', head, 'Duel');
-  button(head, '✕', 'duel-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
+  // Sous l'arène, au même endroit que dans les autres bâtiments de la carte.
+  const exit = el('div', box, '', 'site-foot');
+  exit.hidden = true;
+  button(exit, '✕', 'site-close', () => show(false)).setAttribute('aria-label', 'Revenir à la taverne');
   const picker = el('div', arena, '', 'picker');
   el('p', picker, 'Choisis ton héros');
   const roster = el('ul', picker);
@@ -275,7 +278,7 @@ export function createDuel({ box, el, button, spriteOptions, open, victory, clea
 
   function show(on) {
     playing = on;
-    arena.hidden = !on;
+    arena.hidden = exit.hidden = !on;
     box.classList.toggle('dueling', on);
     if (on) update();
   }

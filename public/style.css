@@ -418,13 +418,18 @@ header .hold select { padding: 5px 2px; }
 .shop button:disabled { opacity: 1; background: transparent; border-color: #6b7080; color: #b6bac4; }
 .shop button.owned:disabled { border-color: #3fbf6f; color: #6dffa0; }
 /* Les croix sous la carte et sous la boutique : le même bouton. */
-#tavern > .world-foot, #tavern > .shop-foot { order: 0; display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; border-radius: 0; overflow: visible; }
-#tavern > .world-foot[hidden], #tavern > .shop-foot[hidden] { display: none; }
-.world-foot .map-close, .shop-foot .shop-close { width: 44px; min-height: 36px; margin: 0; padding: 0; border-radius: 3px; border: 1px solid #e8e6df; background: #e8e6df; color: #0b0c0f; font: 700 16px ui-monospace, "SF Mono", Menlo, monospace; cursor: pointer; }
+#tavern > .world-foot, #tavern > .shop-foot, #tavern > .site-foot { order: 0; display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; border-radius: 0; overflow: visible; }
+#tavern > .world-foot[hidden], #tavern > .shop-foot[hidden], #tavern > .site-foot[hidden] { display: none; }
+.world-foot .map-close, .shop-foot .shop-close, .site-foot .site-close, #chronicle .bar .site-close { width: 44px; min-height: 36px; margin: 0; padding: 0; border-radius: 3px; border: 1px solid #e8e6df; background: #e8e6df; color: #0b0c0f; font: 700 16px ui-monospace, "SF Mono", Menlo, monospace; cursor: pointer; }
 /* En paysage la carte prend tout l'écran et retient le doigt : le bas reste à portée. */
 #tavern > .world-foot { position: sticky; bottom: 0; z-index: 2; background: #0d1017; }
 .world-foot .map-close, .world-foot .minimap { flex: none; }
 .world-foot .map-close { margin-left: auto; }
+/* La croix d'un bâtiment se tient à droite, là où se trouve celle de la carte. */
+#tavern > .site-foot, #tavern > .shop-foot { justify-content: flex-end; }
+#chronicle .bar.from-map { justify-content: flex-end; padding: 8px 10px; }
+#chronicle .card { display: flex; flex-direction: column; min-height: 100%; }
+#chronicle .card .body { flex: 1; }
 .world-foot strong { min-width: 0; margin-right: auto; font: 700 13px ui-monospace, Menlo, monospace; }
 /* 43 px de haut : le popup du Mac ne réserve qu'une rangée de boutons sous le cadre. */
 .minimap { display: grid; grid-template-columns: repeat(3, 13px); grid-auto-rows: 13px; gap: 2px; margin-right: 4px; }

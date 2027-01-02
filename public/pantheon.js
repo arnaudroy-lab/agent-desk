@@ -22,11 +22,14 @@ export function createPantheon({ box, el, button, spriteOptions, agents, cleared
   const head = el('div', panel, '', 'duel-head');
   el('h2', head, 'Panthéon');
   const body = el('div', panel, '', 'hall');
+  // Sous le panneau, comme chez le marchand.
+  const foot = el('div', box, '', 'site-foot');
+  foot.hidden = true;
   const show = (on) => {
-    panel.hidden = !on;
+    panel.hidden = foot.hidden = !on;
     box.classList.toggle('honoring', on);
   };
-  button(head, '✕', 'duel-close', () => show(false)).setAttribute('aria-label', 'Revenir à la carte');
+  button(foot, '✕', 'site-close', () => show(false)).setAttribute('aria-label', 'Revenir à la carte');
 
   return {
     get opened() {
