@@ -10,3 +10,11 @@ test('les caractères invisibles ou d’inversion sont rendus visibles', () => {
 test('le texte ordinaire ne change pas', () => {
   assert.equal(visible('echo "été 🙂"\n\tls'), 'echo "été 🙂"\n\tls');
 });
+
+test('« de » s’élide devant une voyelle, accentuée ou non', async () => {
+  const { of } = await import('../public/text.js');
+  assert.equal(of('api'), 'd’api');
+  assert.equal(of('Écran'), 'd’Écran');
+  assert.equal(of('boutique'), 'de boutique');
+  assert.equal(of('42'), 'de 42');
+});

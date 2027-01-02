@@ -592,4 +592,4 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 .pantheon .titan span { flex: 1; min-width: 0; }
 .pantheon li.muted strong { opacity: .6; }
 .pantheon .bestiary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; }
-.shop li.forge { border-style: dashed; }
+.shop li.forge { padding: 6px 8px; border: 1px dashed #c9a86a; border-radius: 4px; }

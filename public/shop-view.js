@@ -2,7 +2,7 @@
 import { CATALOG, valueOf } from './shop.js';
 import { ITEMS, RARITIES, bagOf, drawItem } from './loot.js';
 import { GEAR, SLOT_NAMES, drawGear, projectOf, wearerOf } from './gear.js';
-import { visible as readable } from './text.js';
+import { of, visible as readable } from './text.js';
 import { FEATS, drawReward } from './feats.js';
 
 // decos.webp : six cases carrées, dans l'ordre du catalogue.
@@ -103,7 +103,7 @@ export function createShop({ box, el, button, post, sound = { play() {} } }) {
       .filter((agent) => items.filter((entry) => entry.agent === agent && entry.item.rarity === 'common').length >= 3)
       .map((agent) => {
         const row = el('li', null, '', 'forge');
-        el('span', row, `⚒ Forge de ${readable(agent.name)} : 3 communs deviennent 1 rare.`);
+        el('span', row, `⚒ Forge ${of(readable(agent.name))} : 3 communs deviennent 1 rare.`);
         button(row, 'Forger', 'buy', async () => {
           const answer = await post('/api/forge', { id: agent.id });
           if (answer.coins === undefined) return;
