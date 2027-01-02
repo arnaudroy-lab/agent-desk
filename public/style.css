@@ -572,3 +572,5 @@ body[data-remote] #launch :is(select, textarea, input) { font-size: 16px; }
 /* Sans cela, la vue qui arrive ferait paraître un instant une barre de défilement. */
 #tavern { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) { #tavern > .shop, #tavern > .pantheon, #tavern > .duel, #tavern > .shop-foot, #tavern > .site-foot { animation-duration: 1ms; } }
+/* Le cadre de la taverne coupe ce qui dépasse et l'emporte sur « .shop » : sans cette règle, la boutique ne défile pas. */
+#tavern > .shop { overflow-y: auto; overscroll-behavior: contain; }
